@@ -1,12 +1,21 @@
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _kolkata_today() -> date:
+    try:
+        return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    except ZoneInfoNotFoundError:
+        return datetime.now(_IST).date()
 
 
 def resolve_temporal_window(question: str, as_of: Optional[date] = None):
     text = (question or "").lower()
-    today = as_of or datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = as_of or _kolkata_today()
 
     if re.search(r"\b(last|previous|prior) month\b|\bpichh?le mahine\b", text):
         first_current = today.replace(day=1)

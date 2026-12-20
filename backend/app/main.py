@@ -27,6 +27,7 @@ async def lifespan(app: FastAPI):
     await MongoDBManager.connect()
     await rate_limit_service.ensure_indexes()
     await auth_service.ensure_seed_admin()
+    await auth_service.ensure_seed_tech_admin()
     await policy_service.ensure_seed_policies()
     logger.info("Universal AI Analyst backend initialization complete.")
     try:
@@ -53,6 +54,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-CSRF-Token"],
 )
 
 # Standardized Error Handler

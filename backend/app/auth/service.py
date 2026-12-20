@@ -14,11 +14,13 @@ class AuthService:
 
     async def ensure_seed_admin(self):
         """Seed super administrator if not present."""
-        existing = await self.user_repo.find_one({"email": settings.SEED_ADMIN_EMAIL})
+        # Sign-in looks accounts up by lower-cased email, so the seed must match.
+        seed_email = settings.SEED_ADMIN_EMAIL.lower().strip()
+        existing = await self.user_repo.find_one({"email": seed_email})
         if not existing:
             logger.info(f"Seeding default super administrator: {settings.SEED_ADMIN_EMAIL}")
             admin_user = User(
-                email=settings.SEED_ADMIN_EMAIL,
+                email=seed_email,
                 name=settings.SEED_ADMIN_NAME,
                 hashed_password=hash_password(settings.SEED_ADMIN_PASSWORD),
                 role="super_admin",
@@ -26,6 +28,20 @@ class AuthService:
                 status="active"
             )
             await self.user_repo.create(admin_user)
+
+    async def ensure_seed_tech_admin(self):
+        """Create the first technical administrator from settings. Never promotes an existing account."""
+        email = settings.SEED_TECH_ADMIN_EMAIL.lower().strip()
+        if not email or not settings.SEED_TECH_ADMIN_PASSWORD:
+            return
+        existing = await self.user_repo.find_one({"email": email})
+        if existing:
+            if existing.role != "tech_admin":
+                logger.warning("SEED_TECH_ADMIN_EMAIL belongs to an existing account, so no technical administrator was created.")
+            return
+        await self.register(
+            email, settings.SEED_TECH_ADMIN_PASSWORD, "Technical Administrator", role="tech_admin", unit_id="global"
+        )
 
     async def authenticate(self, email: str, password: str) -> User:
         user = await self.user_repo.find_one({"email": email.lower().strip()})

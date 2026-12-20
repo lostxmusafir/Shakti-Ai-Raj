@@ -1,3 +1,4 @@
+import secrets
 from typing import List, Optional
 from fastapi import Depends, Header, Request, HTTPException, status
 from app.core.exceptions import UnauthorizedError, ForbiddenError
@@ -14,6 +15,17 @@ ROLE_HIERARCHY = {
     "employee": 1,
 }
 
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _require_csrf_token(request: Request) -> None:
+    """A browser attaches cookies to any site's request, so a cookie alone cannot authorise a change."""
+    expected = request.cookies.get("csrf_token", "")
+    supplied = request.headers.get("x-csrf-token", "")
+    if not expected or not secrets.compare_digest(expected.encode(), supplied.encode()):
+        raise ForbiddenError("This request could not be confirmed as yours. Refresh the page and try again.")
+
+
 async def get_current_user(
     request: Request,
     authorization: Optional[str] = Header(None)
@@ -23,6 +35,8 @@ async def get_current_user(
         token = authorization.split(" ")[1]
     elif "access_token" in request.cookies:
         token = request.cookies.get("access_token")
+        if request.method not in SAFE_METHODS:
+            _require_csrf_token(request)
 
     if not token:
         raise UnauthorizedError("Missing or invalid authentication credentials.")

@@ -1,6 +1,21 @@
 import inspect
 import os
+import tempfile
 from pathlib import Path
+
+# Tests must never touch the developer's own database, uploads or paid AI keys, which
+# backend/.env points at. Environment variables win over .env, so set them before
+# anything imports app.core.config.
+os.environ.update(
+    ENVIRONMENT="development",
+    USE_MOCK_DB="true",
+    PERSIST_LOCAL_DB="false",
+    STORAGE_DIR=tempfile.mkdtemp(prefix="analyst-test-uploads-"),
+    AI_PROVIDER="mock",
+    MISTRAL_API_KEYS="",
+    ZHIPU_API_KEYS="",
+    RATE_LIMIT_ENABLED="false",
+)
 
 import pytest_asyncio
 

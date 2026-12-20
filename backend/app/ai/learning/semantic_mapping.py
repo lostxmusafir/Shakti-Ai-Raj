@@ -294,8 +294,11 @@ class SemanticMapper:
             ranked_families = sorted(families, key=lambda f: family_scores[f["family"]], reverse=True)
             top_family = ranked_families[0]
             top_score = family_scores[top_family["family"]]
+            second_score = family_scores[ranked_families[1]["family"]] if len(ranked_families) > 1 else -1.0
 
-            if top_score > 0:
+            # Only narrow to a single record family when one family strictly outscores the rest;
+            # ties across families sharing the queried columns mean the query spans the dataset.
+            if top_score > 0 and top_score > second_score:
                 selected_family = top_family
                 selected_family_name = top_family["family"]
                 disc = top_family.get("discriminator")
@@ -609,11 +612,17 @@ class SemanticMapper:
             )
 
         # Generic Top-N / Bottom-N Ranking takes precedence when both ranking and breakdown cues appear
+        # A column called "Maximum Matches" or "Top Speed" is a name, not a request to rank.
+        q_rank = q_norm
+        for named in (matched_meas, matched_dim):
+            if named:
+                for phrase in (named.lower(), " ".join(re.split(r"[\s_]+", named.lower()))):
+                    q_rank = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", q_rank)
         has_top_ranking = any(
-            re.search(rf"\b{re.escape(k)}\b", q_norm) for k in cls.KEYWORD_CONCEPTS["RANKING_TOP"]
+            re.search(rf"\b{re.escape(k)}\b", q_rank) for k in cls.KEYWORD_CONCEPTS["RANKING_TOP"]
         )
         has_bottom_ranking = any(
-            re.search(rf"\b{re.escape(k)}\b", q_norm) for k in cls.KEYWORD_CONCEPTS["RANKING_BOTTOM"]
+            re.search(rf"\b{re.escape(k)}\b", q_rank) for k in cls.KEYWORD_CONCEPTS["RANKING_BOTTOM"]
         )
         has_ranking = has_top_ranking or has_bottom_ranking
         sort_ascending = bool(has_bottom_ranking and not has_top_ranking)
@@ -624,9 +633,16 @@ class SemanticMapper:
                 "top", "sabse zyada", "most", "highest", "maximum", "max", "sabse bada",
                 "sabse kam", "least", "lowest", "minimum", "min", "chhota",
             )
+            # "highest first" asks for every group in that order, not only the winner.
+            ordering = re.search(
+                r"\b(highest|largest|biggest|most|top|lowest|smallest|least|fewest)\s+(?:to\s+\w+|first)\b", q_norm
+            )
             if limit_match:
                 top_limit = int(limit_match.group(1))
-            elif any(re.search(rf"\b{re.escape(t)}\b", q_norm) for t in singular_terms):
+            elif ordering:
+                top_limit = 50
+                sort_ascending = ordering.group(1) in ("lowest", "smallest", "least", "fewest")
+            elif any(re.search(rf"\b{re.escape(t)}\b", q_rank) for t in singular_terms):
                 top_limit = 1
             else:
                 top_limit = 5

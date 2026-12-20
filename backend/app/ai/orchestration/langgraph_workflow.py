@@ -235,14 +235,17 @@ class LangGraphAnalystWorkflow:
 
     async def _node_build_plan(self, state: AnalystGraphState) -> Dict[str, Any]:
         await self.orchestrator._emit_status(state["analysis_id"], AnalysisState.PLANNING.value)
+        await self.orchestrator._step(state["analysis_id"], "plan", "Planning the query")
         files_map, _ = await self._load_files_for_state(state)
         effective_q = state.get("resolved_question") or state["question"]
+        chat_id = (state.get("thread_id") or "").split(":", 1)[0] or None
         plan = await self.orchestrator._plan_with_ai(
             effective_q,
             state.get("file_ids", []),
             files_map,
             state.get("intent", "DATA_ANALYSIS"),
             ai_tier=state.get("ai_tier", "low"),
+            chat_id=chat_id,
         )
         bindings = state.get("resolved_bindings") or []
         if bindings:
@@ -251,6 +254,7 @@ class LangGraphAnalystWorkflow:
                 if b.get("concept") == "record_family" and b.get("binding"):
                     plan.record_family = b["binding"]
         self._apply_temporal_scope(plan, state["question"], files_map)
+        await self.orchestrator._finish_step(state["analysis_id"], self.orchestrator._describe_plan(plan))
         return {"plan_dict": plan.model_dump()}
 
     @staticmethod
@@ -303,6 +307,7 @@ class LangGraphAnalystWorkflow:
 
     async def _node_validate_plan(self, state: AnalystGraphState) -> Dict[str, Any]:
         await self.orchestrator._emit_status(state["analysis_id"], AnalysisState.VALIDATING_PLAN.value)
+        await self.orchestrator._step(state["analysis_id"], "validate", "Checking the plan against your columns")
         files_map, _ = await self._load_files_for_state(state)
         plan = AnalysisPlan(**state["plan_dict"])
         validated = PlanValidator.validate_plan(plan, files_map)
@@ -310,13 +315,23 @@ class LangGraphAnalystWorkflow:
 
     async def _node_execute_plan(self, state: AnalystGraphState) -> Dict[str, Any]:
         await self.orchestrator._emit_status(state["analysis_id"], AnalysisState.EXECUTING.value)
+        await self.orchestrator._step(state["analysis_id"], "execute", "Running the query")
         files_map, file_paths_map = await self._load_files_for_state(state)
         plan = AnalysisPlan(**state["plan_dict"])
-        result = DuckDBEngine.execute(plan, files_map, file_paths_map)
+        # Off the event loop, so progress events and other requests keep flowing.
+        result = await asyncio.to_thread(DuckDBEngine.execute, plan, files_map, file_paths_map)
+        scanned = result.get("source_row_count")
+        await self.orchestrator._finish_step(
+            state["analysis_id"],
+            (f"Scanned {scanned:,} rows, " if scanned else "")
+            + f"returned {result['row_count']:,} in {round(result['duration_ms']):,} ms",
+            data={"sql": result.get("compiled_sql")},
+        )
         return {"engine_result": result}
 
     async def _node_verify_result(self, state: AnalystGraphState) -> Dict[str, Any]:
         await self.orchestrator._emit_status(state["analysis_id"], AnalysisState.VERIFYING.value)
+        await self.orchestrator._step(state["analysis_id"], "verify", "Verifying the numbers")
         files_map, _ = await self._load_files_for_state(state)
         plan = AnalysisPlan(**state["plan_dict"])
         verification = ResultVerifier.verify(
@@ -326,17 +341,28 @@ class LangGraphAnalystWorkflow:
             user_unit_id=state.get("unit_id"),
             user_role=state.get("role", "employee"),
         )
+        checks = [c for c in verification.get("checks") or [] if isinstance(c, dict)]
+        applicable = [c for c in checks if c.get("status") != "not_applicable"]
+        passed = sum(1 for c in applicable if c.get("status") == "passed")
+        await self.orchestrator._finish_step(
+            state["analysis_id"],
+            f"{passed} of {len(applicable)} checks passed" if applicable else None,
+            state="done" if verification.get("passed") else "warning",
+        )
         return {"verification": verification}
 
     async def _node_generate_answer(self, state: AnalystGraphState) -> Dict[str, Any]:
         await self.orchestrator._emit_status(state["analysis_id"], AnalysisState.GENERATING_ANSWER.value)
+        await self.orchestrator._step(state["analysis_id"], "answer", "Writing the answer")
         plan = AnalysisPlan(**state["plan_dict"])
+        chat_id = (state.get("thread_id") or "").split(":", 1)[0] or None
         explanation = await self.orchestrator._format_executive_answer(
             state["question"],
             plan,
             state["engine_result"],
             state["verification"],
             ai_tier=state.get("ai_tier", "low"),
+            chat_id=chat_id,
         )
         return {"explanation": explanation}
 
@@ -354,7 +380,10 @@ class LangGraphAnalystWorkflow:
                 "file_paths_map": file_paths_map,
             }
         config = {"configurable": {"thread_id": thread_id}}
-        out = await graph.ainvoke(initial_state, config=config)
+        try:
+            out = await graph.ainvoke(initial_state, config=config)
+        finally:
+            self._runtime_cache.pop(thread_id, None)
         return self._format_output(out)
 
     async def resume(
@@ -371,7 +400,10 @@ class LangGraphAnalystWorkflow:
                 "file_paths_map": file_paths_map,
             }
         config = {"configurable": {"thread_id": thread_id}}
-        out = await graph.ainvoke(Command(resume=user_response), config=config)
+        try:
+            out = await graph.ainvoke(Command(resume=user_response), config=config)
+        finally:
+            self._runtime_cache.pop(thread_id, None)
         return self._format_output(out)
 
     async def get_pending_interrupt(self, thread_id: str) -> Optional[Dict[str, Any]]:

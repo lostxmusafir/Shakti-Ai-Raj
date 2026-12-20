@@ -295,7 +295,10 @@ class ExcelWorkbookService:
             headers = profile.get("sheet_profiles", [{}])[0].get("headers", [])
             key_columns = [header for header in headers if re.search(r"employee|employee id|staff|user id|^id$|name", header, re.I)]
             operation = ExcelWorkbookService.find_duplicates(path, sheets[0], key_columns[:1] or headers)
-        elif any(term in text for term in ("missing", "blank", "null", "empty")):
+        elif any(term in text for term in ("missing", "blank", "null", "empty")) and not (
+            any(neg in text for neg in ("not null", "non-null", "non null"))
+            and any(agg in text for agg in ("sum", "total", "average", "avg", "group", "top"))
+        ):
             operation = ExcelWorkbookService.missing_values(path, sheets[0])
         elif "formula" in text or "calculation" in text:
             operation = ExcelWorkbookService.inspect_formulas(path)
@@ -324,7 +327,19 @@ class ExcelWorkbookService:
             return f"Found **{sum(len(group.get('source_rows', [])) for group in result.get('rows', []))}** duplicate records in the workbook."
         if operation == "missing_value_detection":
             counts = result.get("rows", [{}])[0].get("missing_counts", {}) if result.get("rows") else {}
-            return "Missing-value scan completed: " + ", ".join(f"**{key}** ({value})" for key, value in counts.items() if value) if any(counts.values()) else "No missing values were detected."
+            if not any(counts.values()):
+                return "No missing values were detected."
+            q_lower = (question or "").lower()
+            total_rows = result.get("source_row_count") or 0
+            matched_cols = [col for col in counts if col.lower() in q_lower or col.lower().replace("_", " ") in q_lower]
+            summary = ", ".join(f"**{key}** ({value:,})" for key, value in counts.items() if value)
+            if matched_cols:
+                focus = "; ".join(
+                    f"**{col}** has **{counts[col]:,}** null/missing values out of **{total_rows:,}** rows"
+                    for col in matched_cols
+                )
+                return f"{focus}. All columns with missing values: {summary}."
+            return "Missing-value scan completed: " + summary + "."
         if operation == "multi_sheet_comparison":
             row = result.get("rows", [{}])[0] if result.get("rows") else {}
             return f"Compared **{row.get('left_sheet')}** with **{row.get('right_sheet')}**: **{row.get('changed_count', 0)}** changed, **{row.get('left_only_count', 0)}** left-only, and **{row.get('right_only_count', 0)}** right-only records."
@@ -337,3 +352,28 @@ class ExcelWorkbookService:
         if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
             return "'" + value
         return value
+
+
+def read_excel_dataframe(file_path: str, sheet_name: Optional[str] = None):
+    """Read an Excel worksheet into a Polars DataFrame without requiring fastexcel or pandas."""
+    import polars as pl
+
+    kwargs: Dict[str, Any] = {"sheet_name": sheet_name} if sheet_name else {}
+    ext = Path(file_path).suffix.lower()
+    if ext in {".xlsx", ".xlsm", ".xltx", ".xltm"}:
+        try:
+            return pl.read_excel(file_path, engine="openpyxl", **kwargs)
+        except Exception as openpyxl_exc:
+            last_exc: Exception = openpyxl_exc
+    else:
+        last_exc = ValueError(f"Unsupported Excel extension for openpyxl: {ext}")
+
+    try:
+        return pl.read_excel(file_path, **kwargs)
+    except Exception:
+        try:
+            import pandas as pd
+        except ModuleNotFoundError:
+            raise last_exc
+        pdf = pd.read_excel(file_path, **kwargs)
+        return pl.from_pandas(pdf)

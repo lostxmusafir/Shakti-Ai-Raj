@@ -8,6 +8,9 @@ from pydantic import BaseModel
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# A network failure is the host's, not the key's, so trying every key only adds delay.
+MAX_NETWORK_FAILURES = 2
 T = TypeVar("T", bound=BaseModel)
 
 class MistralAIProvider:
@@ -76,6 +79,7 @@ class MistralAIProvider:
         attempts = max(num_keys, 1)
         last_exception = None
 
+        unreachable = 0
         for attempt in range(attempts):
             key = await self.get_next_key()
             if key not in self._stats:
@@ -89,14 +93,14 @@ class MistralAIProvider:
             url = f"{self.base_url}/{endpoint.lstrip('/')}"
             
             try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=8.0)) as client:
                     resp = await client.post(url, json=payload, headers=headers)
                     if resp.status_code == 429:
                         self._stats[key]["rate_limits"] += 1
                         retry_after = resp.headers.get("retry-after")
                         delay = min(float(retry_after), 3.0) if retry_after and retry_after.replace(".", "", 1).isdigit() else 0.5 * (attempt + 1)
                         logger.warning(
-                            f"Mistral key ...{key[-6:]} rate limited (429). "
+                            f"Mistral key {self.api_keys.index(key) + 1} rate limited (429). "
                             f"Backing off {delay:.1f}s and rotating to next key (attempt {attempt+1}/{attempts})."
                         )
                         last_exception = httpx.HTTPStatusError("429 Rate Limit", request=resp.request, response=resp)
@@ -106,7 +110,7 @@ class MistralAIProvider:
                     if resp.status_code in (401, 402, 403) or resp.status_code >= 500:
                         self._stats[key]["errors"] += 1
                         logger.warning(
-                            f"Provider key ...{key[-6:]} returned HTTP {resp.status_code}. "
+                            f"Provider key {self.api_keys.index(key) + 1} returned HTTP {resp.status_code}. "
                             f"Rotating to next key (attempt {attempt+1}/{attempts})."
                         )
                         last_exception = httpx.HTTPStatusError(f"{resp.status_code} Error", request=resp.request, response=resp)
@@ -114,10 +118,14 @@ class MistralAIProvider:
                     resp.raise_for_status()
                     self._stats[key]["success"] += 1
                     return resp.json()
-            except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            except httpx.TransportError as exc:
                 self._stats[key]["errors"] += 1
-                logger.warning(f"Mistral network error on key ...{key[-6:]}: {exc}. Rotating.")
                 last_exception = exc
+                unreachable += 1
+                if unreachable >= MAX_NETWORK_FAILURES:
+                    logger.warning("%s is not reachable (%s). Giving up on it.", self.base_url, type(exc).__name__)
+                    break
+                logger.warning(f"Network error ({type(exc).__name__}). Trying again.")
                 continue
 
         if last_exception:
@@ -198,6 +206,8 @@ class MistralAIProvider:
         attempts = max(num_keys, 1)
         last_exception = None
 
+        started = False
+        unreachable = 0
         for attempt in range(attempts):
             key = await self.get_next_key()
             if key not in self._stats:
@@ -212,24 +222,24 @@ class MistralAIProvider:
             url = f"{self.base_url}/chat/completions"
             
             try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=8.0)) as client:
                     async with client.stream("POST", url, json=payload, headers=headers) as resp:
                         if resp.status_code == 429:
                             self._stats[key]["rate_limits"] += 1
                             retry_after = resp.headers.get("retry-after")
                             delay = min(float(retry_after), 3.0) if retry_after and retry_after.replace(".", "", 1).isdigit() else 0.5 * (attempt + 1)
                             logger.warning(
-                                f"Mistral stream rate limited on key ...{key[-6:]}. "
+                                f"Mistral stream rate limited on key {self.api_keys.index(key) + 1}. "
                                 f"Backing off {delay:.1f}s and rotating (attempt {attempt+1}/{attempts})."
                             )
                             last_exception = httpx.HTTPStatusError("429 Rate Limit", request=resp.request, response=resp)
                             if attempt + 1 < attempts:
                                 await asyncio.sleep(delay)
                             continue
-                        if resp.status_code >= 500:
+                        if resp.status_code in (401, 402, 403) or resp.status_code >= 500:
                             self._stats[key]["errors"] += 1
-                            logger.warning(f"Mistral stream server error {resp.status_code}. Rotating.")
-                            last_exception = httpx.HTTPStatusError(f"{resp.status_code} Server Error", request=resp.request, response=resp)
+                            logger.warning(f"Mistral stream error {resp.status_code}. Rotating.")
+                            last_exception = httpx.HTTPStatusError(f"{resp.status_code} Error", request=resp.request, response=resp)
                             continue
                         resp.raise_for_status()
                         self._stats[key]["success"] += 1
@@ -249,14 +259,22 @@ class MistralAIProvider:
                                         delta = choices[0].get("delta", {})
                                         content = delta.get("content", "")
                                         if content:
+                                            started = True
                                             yield content
                                 except json.JSONDecodeError:
                                     continue
                         return
-            except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            except httpx.TransportError as exc:
                 self._stats[key]["errors"] += 1
-                logger.warning(f"Mistral stream network error on key ...{key[-6:]}: {exc}. Rotating.")
+                if started:
+                    # Starting over would repeat the text already sent.
+                    raise
                 last_exception = exc
+                unreachable += 1
+                if unreachable >= MAX_NETWORK_FAILURES:
+                    logger.warning("%s is not reachable (%s). Giving up on it.", self.base_url, type(exc).__name__)
+                    break
+                logger.warning(f"Stream network error ({type(exc).__name__}). Trying again.")
                 continue
 
         if last_exception:

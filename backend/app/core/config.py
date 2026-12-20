@@ -31,7 +31,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
     # Storage
-    STORAGE_DIR: str = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../data/uploads"))
+    STORAGE_DIR: str = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../data/uploads"))
+    # Uploads used to land one level above the repository. Still read from there.
+    LEGACY_STORAGE_DIR: str = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../data/uploads"))
     MAX_UPLOAD_SIZE_BYTES: int = 50 * 1024 * 1024  # 50MB
 
     # AI Provider
@@ -69,6 +71,11 @@ class Settings(BaseSettings):
     SEED_ADMIN_PASSWORD: str = "AdminSecret123!"
     SEED_ADMIN_NAME: str = "Super Administrator"
 
+    # First technical administrator, the only role that may change roles and units.
+    # Created at startup when both are set and no account has this email.
+    SEED_TECH_ADMIN_EMAIL: str = ""
+    SEED_TECH_ADMIN_PASSWORD: str = ""
+
     # Feature Flags
     ENABLE_GENERIC_PLANNER: bool = False
     RATE_LIMIT_ENABLED: bool = False
@@ -78,6 +85,10 @@ class Settings(BaseSettings):
 
     def validate_runtime(self) -> None:
         """Reject unsafe production defaults before the service accepts traffic."""
+        if bool(self.SEED_TECH_ADMIN_EMAIL) != bool(self.SEED_TECH_ADMIN_PASSWORD):
+            raise RuntimeError("Set both SEED_TECH_ADMIN_EMAIL and SEED_TECH_ADMIN_PASSWORD, or neither")
+        if self.SEED_TECH_ADMIN_PASSWORD and not 12 <= len(self.SEED_TECH_ADMIN_PASSWORD.encode()) <= 72:
+            raise RuntimeError("SEED_TECH_ADMIN_PASSWORD must be 12 to 72 characters")
         if self.ENVIRONMENT.lower() != "production":
             return
 

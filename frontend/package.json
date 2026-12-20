@@ -6,11 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/lib/interrupt.test.mjs src/lib/lib.test.mjs"
   },
   "dependencies": {
-    "@assistant-ui/react": "^0.15.38",
-    "@assistant-ui/react-langgraph": "^0.14.42",
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",
     "next": "^16.4.6",

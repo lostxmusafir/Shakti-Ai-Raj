@@ -53,10 +53,22 @@ from app.analysis.profiling.profiler import DataProfiler
 def test_excel_skill_is_discovered_and_metadata_is_pinned():
     skills = SkillRegistry.discover()
     assert "microsoft-excel" in [skill.name for skill in skills]
-    assert SkillRegistry.count() == 9
+    assert SkillRegistry.count() == 15
     assert SkillRegistry.get("microsoft-excel").source_commit == SOURCE_COMMIT
     assert skill_source_path().is_file()
     assert "name: microsoft-excel" in skill_source_path().read_text(encoding="utf-8")
+    for gh_skill in (
+        "duckdb",
+        "polars",
+        "ask-ai-to-audit-itself",
+        "ask-for-tables-over-paragraphs",
+        "flag-speculative-statements",
+        "keep-sensitive-financials-private",
+    ):
+        assert SkillRegistry.get(gh_skill) is not None
+        assert skill_source_path(gh_skill).is_file()
+    guidance = SkillRegistry.get_skill_guidance(["microsoft-excel", "duckdb", "ask-ai-to-audit-itself"])
+    assert "[duckdb]" in guidance and "[ask-ai-to-audit-itself]" in guidance
 
 
 def test_excel_profile_and_routing(tmp_path):
@@ -145,3 +157,110 @@ def test_malformed_workbook_and_export_formula_injection_are_rejected(tmp_path):
         ExcelWorkbookService.profile(str(bad_path))
     assert ExcelWorkbookService.sanitize_export_value("=1+1") == "'=1+1"
     assert ExcelWorkbookService.sanitize_export_value("safe") == "safe"
+
+
+def test_excel_duckdb_execution_without_pandas(tmp_path):
+    from app.ai.planning.schemas import AggregateOperation
+    from app.analysis.execution.duckdb_engine import DuckDBEngine
+
+    path = tmp_path / "employees.xlsx"
+    _make_workbook(path)
+    stored = _stored_file(str(path))
+    plan = AnalysisPlan(
+        question="Total amount",
+        datasets=[DatasetRef(file_id=stored.id, alias="ds_1")],
+        aggregations=[AggregateOperation(function="sum", column="Amount", alias="total_amount")],
+    )
+    res = DuckDBEngine.execute(plan, {stored.id: stored}, {stored.id: str(path)})
+    assert res["rows"][0]["total_amount"] == 70
+
+
+def test_intent_and_column_null_explanation_for_excel(tmp_path):
+    from app.ai.orchestration.intent import IntentClassifier
+
+    assert IntentClassifier.classify("data kiss chiz ko leker he ?", ["f1"]) == "DATA_INSPECTION"
+    assert IntentClassifier.classify("data description", ["f1"]) == "DATA_INSPECTION"
+    assert IntentClassifier.classify("employee_id null cout kya he", ["f1"]) == "DATA_ANALYSIS"
+    assert IntentClassifier.classify("total amount", ["f1"]) == "DATA_ANALYSIS"
+
+    path = tmp_path / "employees.xlsx"
+    _make_workbook(path)
+    profile = DataProfiler.profile_file(str(path), path.name)
+    missing = ExcelWorkbookService.run_question(str(path), "Department null cout kya he", profile)
+    assert missing["workbook_operation"] == "missing_value_detection"
+    explained = ExcelWorkbookService.explain(missing, "Department null cout kya he")
+    assert "**Department** has **1**" in explained
+    assert ExcelWorkbookService.run_question(str(path), "total Amount where Department is not null", profile) is None
+
+
+def test_mixed_family_tie_does_not_inject_spurious_filter():
+    from app.ai.learning.semantic_mapping import SemanticMapper
+
+    profile = {
+        "is_mixed": True,
+        "discriminator_column": "transaction_type",
+        "columns": [
+            {"name": "transaction_type", "role": "status", "inferred_type": "string"},
+            {"name": "department", "role": "dimension", "inferred_type": "string"},
+            {"name": "gross_amount", "role": "measure", "inferred_type": "float"},
+        ],
+        "record_families": [
+            {
+                "family": "Customer Receipt",
+                "discriminator": {"column": "transaction_type", "operator": "equals", "value": "Customer Receipt"},
+                "active_columns": ["transaction_type", "department", "gross_amount"],
+                "mostly_not_applicable_columns": [],
+                "column_roles": {"department": "dimension", "gross_amount": "measure"},
+            },
+            {
+                "family": "Vendor Payment",
+                "discriminator": {"column": "transaction_type", "operator": "equals", "value": "Vendor Payment"},
+                "active_columns": ["transaction_type", "department", "gross_amount"],
+                "mostly_not_applicable_columns": [],
+                "column_roles": {"department": "dimension", "gross_amount": "measure"},
+            },
+        ],
+    }
+    cols = ["transaction_type", "department", "gross_amount"]
+    unfiltered = SemanticMapper.resolve_semantics("total gross_amount", cols, profile)
+    assert unfiltered.suggested_filters == []
+    assert unfiltered.record_family is None
+
+    filtered = SemanticMapper.resolve_semantics("Customer Receipt total gross_amount", cols, profile)
+    assert filtered.record_family == "Customer Receipt"
+    assert filtered.suggested_filters == [{"column": "transaction_type", "operator": "equals", "value": "Customer Receipt"}]
+
+    from app.ai.planning.schemas import AggregateOperation
+    from app.ai.verification.verifier import ResultVerifier
+
+    stored = StoredFile(
+        id="f-mixed",
+        owner_user_id="user-1",
+        original_name="finance.xlsx",
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        size_bytes=100,
+        storage_key="finance.xlsx",
+        schema_profile=profile,
+    )
+    plan = AnalysisPlan(
+        intent="scalar_metric",
+        question="total gross_amount",
+        datasets=[DatasetRef(file_id="f-mixed", alias="ds_1")],
+        aggregations=[AggregateOperation(function="sum", column="gross_amount", alias="total_gross_amount")],
+    )
+    verification = ResultVerifier.verify(
+        plan,
+        {
+            "columns": ["total_gross_amount"],
+            "rows": [{"total_gross_amount": 100.0}],
+            "row_count": 1,
+            "recompute": {"total_gross_amount": 100.0},
+            "query_hash": "qh",
+            "result_hash": "rh",
+            "source_row_count": 10,
+            "matched_row_count": 1,
+            "evidence_rows": [1],
+        },
+        {"f-mixed": stored},
+    )
+    assert verification["passed"] is True
