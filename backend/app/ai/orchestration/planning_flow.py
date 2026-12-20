@@ -1,5 +1,6 @@
 """Planning flow extracted from AnalysisOrchestrator (no behavior change)."""
 import asyncio
+import re
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -337,7 +338,8 @@ def plan_fallback(
         limit_val = sem_res.suggested_sort.get("limit", 10)
     elif aggregations and group_cols and any(w in q_lower for w in ["top", "highest", "sabse zyada", "rank"]):
         sort_rules.append(SortRule(column=aggregations[0].alias, ascending=False))
-        limit_val = 10 if "top 10" in q_lower else (5 if "top 5" in q_lower else 1)
+        top_n = re.search(r"\btop\s+(\d{1,3})\b", q_lower)
+        limit_val = int(top_n.group(1)) if top_n else 1
 
     joins = []
     if len(file_ids) > 1 and len(datasets) >= 2:
