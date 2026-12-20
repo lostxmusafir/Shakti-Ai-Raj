@@ -1,146 +1,97 @@
 # Zydrakon AI
 
-An enterprise-grade, policy-aware internal AI Data Analyst with a deterministic calculation engine and MongoDB Atlas tenancy isolation.
+Created by **Raj Patil**. Zydrakon AI is an internal, policy-aware AI data analyst that translates natural-language questions (English, Hinglish, and Hindi) into declarative `AnalysisPlan` ASTs and runs them deterministically inside isolated DuckDB sessions.
 
----
+## Key Capabilities
 
-## 🌟 Key Features
+- **Deterministic Calculations** — LLMs plan queries; DuckDB/Polars compute every sum, count, filter, and trend.
+- **Independent Verification & Source Rows** — Answers carry check status, SQL provenance, and a filterable source-rows grid.
+- **Follow-up Understanding v2** — Rewrites follow-ups using the previous compact plan with a deterministic verifier and inline `"Not what I meant"` verbatim re-ask.
+- **Multi-Format Uploads & Hardening** — CSV, Excel (`.xlsx`, `.xls`), and Parquet with magic-byte validation, zip-bomb checks, filename sanitization, DuckDB row limits, and timeouts.
+- **Policy Evaluation & RBAC** — Unit/role tenancy (`employee`, `unit_admin`, `super_admin`, `tech_admin`), `httpOnly` `SameSite=Lax` cookie auth, and CSRF protection.
+- **Pinned Dashboard & Exports** — Export CSV, two-sheet Excel XML (`Data` + `Query`), Markdown, and Print/PDF; pin query plans (never raw rows) to `/dashboard`.
 
-1. **Non-LLM Mental Arithmetic (Deterministic Computation)**:
-   - Does **not** trust LLMs to calculate sums, counts, averages, or medians from text.
-   - Converts user intent into structured, declarative `AnalysisPlan` ASTs.
-   - Compiles AST plans into parameterized SQL queries executed inside isolated **DuckDB** memory sessions.
+## Architecture
 
-2. **Server-Side Data Profiling**:
-   - Ingests CSV and Excel (`.xlsx`, `.xls`) files.
-   - Extracts schema profiles (column types, null counts, unique counts, distributions) without saturating LLM context windows with raw rows.
-
-3. **Multi-File Join & Analysis**:
-   - Supports cross-file analysis with automated schema relationship detection and candidate join key matching.
-
-4. **Company Rule Book & Policy Evaluation**:
-   - Stores versioned company policies (`policy_code`, `version`, `effective_from`, `rules`).
-   - Evaluates datasets deterministically against machine-readable policy rules.
-   - Returns row-level evidence with exact source row indices, policy sections, and violation details.
-
-5. **Tenancy & RBAC Isolation**:
-   - Role-Based Access Control (`employee`, `unit_admin`, `super_admin`, `tech_admin`).
-   - Server-enforced data isolation by `unit_id` and `user_id`.
-
-6. **Auditability & Provenance**:
-   - Logs every critical security and analytical event to MongoDB Atlas `audit_events`.
-   - Records provenance metadata: source files, sheet names, row indices, execution latency, and SHA-256 query/result hashes.
-
-7. **Live Working Sheet**:
-   - While an answer is being worked out, the chat lists each real step (reading the question, opening the data, planning, running the query, checking, writing) with its detail and time taken.
-   - Steps arrive over authenticated Server-Sent Events. Refreshing the page rejoins a run in progress, and Stop really stops it.
-
-8. **Checked Answers**:
-   - A result is marked "Checked" only when the query ran cleanly and covers every column the question names.
-   - Each answer carries its chart, rows, SQL, checks and source file, and can be downloaded as CSV.
-
-9. **Workspace**:
-   - Search (Ctrl K), rename and delete chats, drag-and-drop upload, column details, policy checks on any file, follow-up suggestions, feedback, chat export, light and dark themes, and a mobile layout.
-
----
-
-## 📁 Repository Structure
-
-```
-SHAKTI-AI/
-├── backend/             # FastAPI, Python 3.12+, Motor/PyMongo, DuckDB, Polars
-│   ├── app/
-│   │   ├── api/v1/      # REST API endpoints & SSE streaming
-│   │   ├── auth/        # RBAC, JWT, Password hashing
-│   │   ├── core/        # Config, logging, exceptions
-│   │   ├── db/          # Mongo client & repositories
-│   │   ├── models/      # MongoDB document domain models
-│   │   ├── schemas/     # Pydantic v2 schemas
-│   │   ├── ai/          # Orchestrator, providers, planner, explainer
-│   │   ├── analysis/    # Profiler, query compiler, DuckDB engine
-│   │   ├── policies/    # Policy ingestion, versioning, evaluation
-│   │   ├── storage/     # Storage engine
-│   │   └── audit/       # Security & analytical audit logging
-│   └── tests/           # Comprehensive Pytest test suite
-│
-├── frontend/            # Next.js 16, TypeScript, Tailwind CSS
-│   ├── src/
-│   │   ├── app/         # App router (login, chat, files, policies, account)
-│   │   ├── components/  # Chat, working sheet, charts, tables, navigation
-│   │   └── lib/         # API client, live stream, charts, formatting
-│
-├── data/
-│   ├── samples/             # Sample datasets (incidents.csv, email_logs.csv, departments.csv)
-│   └── uploads/             # Storage for uploaded datasets
-├── packages/
-│   └── contracts/           # Shared API contracts & JSON schemas
-├── .env.example
-└── README.md
+```mermaid
+flowchart LR
+  UI["Next.js 16 Frontend"] -->|REST / SSE + httpOnly Cookie| API["FastAPI Backend"]
+  API --> Orch["Orchestrator Façade"]
+  Orch --> Plan["planning_flow.py + Validator"]
+  Orch --> Handlers["handlers/ (chat, inspection, policy, analysis)"]
+  Plan --> Duck["Isolated DuckDB Engine"]
+  Duck --> Verify["Result Verifier"]
+  Verify --> Ans["answering.py (grounded, concise)"]
+  API --> Mongo["MongoDB / Local Mock DB"]
 ```
 
----
+## Quick Start
 
-## 🚀 Quickstart Guide
+### Windows (PowerShell)
 
-### 1. Backend Setup
-```bash
-cd backend
+```powershell
+# Backend
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 
-# Create virtualenv and install dependencies
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-
-# Start backend server
-.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-API Documentation & Interactive Swagger UI: `http://localhost:8000/docs`
-
-### 2. Frontend Setup
-```bash
+# Frontend
 cd frontend
-
-# Install dependencies
-npm install
-
-# Start development server
 npm run dev
 ```
-Access the application at `http://localhost:3000`
 
-### 3. First Accounts
-Set these in `backend/.env` before the first start:
-- `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` create the first `super_admin`.
-- `SEED_TECH_ADMIN_EMAIL` and `SEED_TECH_ADMIN_PASSWORD` (12 characters or more) create the first `tech_admin`, the only role that can change roles and units. Do this under **Account and settings > People**.
+Or run `start.ps1` / `start.bat` (and `stop.ps1` / `stop.bat`).
 
-Everyone who registers starts as an `employee` in `default_unit`.
+### Linux / macOS
 
----
-
-## 🧪 Running Tests
-
-### Backend Test Suite
 ```bash
-backend/.venv/Scripts/python.exe -m pytest backend/tests -v
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+cd frontend && npm ci && npm run dev
 ```
-Run it from the repository root. `test_accuracy_30.py` and `test_golden_evaluation.py` also need `pandas`, which is not in `requirements.txt`.
 
-The unit, integration, and end-to-end tests verify:
-- Authentication, JWT, and password hashing
-- Storage security and path sanitization
-- CSV/Excel schema profiling
-- Declarative AST planning and semantic validation
-- Query compiler & parameterized DuckDB execution
-- Multi-file joins
-- Policy evaluation & row violation evidence
-- Full end-to-end analyst pipeline
-- Live progress, stopping, and who may open whose runs and files
-- Answers that cover every column the question names
+### Docker Compose
 
-### Frontend Checks
 ```bash
-cd frontend
-npm test
-npm run typecheck
-npm run lint
-npm run build
+cp .env.production.example .env
+# Fill in secrets and provider keys
+docker compose up --build
 ```
+
+## Key Environment Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ENVIRONMENT` | `development` | Set `production` to enforce strict startup checks |
+| `USE_MOCK_DB` | `true` | Must be `false` in production |
+| `MONGODB_URI` | `mongodb://localhost:27017` | MongoDB Atlas / self-hosted URI |
+| `JWT_SECRET_KEY` | dev key | >= 32 chars random secret in production |
+| `CORS_ORIGINS` | localhost origins | Explicit allowed frontend origins |
+| `RATE_LIMIT_ENABLED` | `false` | Must be `true` in production |
+| `AI_PROVIDER` | `zhipu` | `mistral`, `zhipu`, `gemini`, `ollama`, or `mock` |
+| `ENABLE_LEGACY_SHORTCUTS` | `true` | Gates isolated legacy shortcuts in `legacy_shortcuts.py` |
+| `ANALYSIS_MAX_CONCURRENCY` | `4` | Max concurrent background analysis runs |
+| `ANALYSIS_TIMEOUT_SECONDS` | `180` | Per-run execution timeout |
+
+## Verification Commands
+
+```powershell
+# Backend (run from repository root)
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q -p no:cacheprovider --ignore=backend/tests/test_accuracy_30.py --ignore=backend/tests/test_golden_evaluation.py
+
+# Frontend
+cd frontend; npx tsc --noEmit; npx eslint src; npm test; npx next build
+```
+
+> `test_accuracy_30.py` and `test_golden_evaluation.py` depend on experimental datasets under `data/benchmark/public/*` which remain on `test-raj` per `AGENTS.md`.
+
+## Observability
+
+- `GET /api/v1/health` — database status, brand (`identity.py`), active provider, and `last_provider`.
+- `GET /metrics` — Prometheus text counters for HTTP requests and analysis run/verification status.
+- Every response includes an `X-Request-ID` header.
+
+## Branch Policy (`AGENTS.md`)
+
+- `main` is the protected production baseline (additive, verified `[CODE]` changes only).
+- `test-raj` is experimental only and must never be merged wholesale into `main`.
+- Commit tags: `[CODE]` (eligible for `main`), `[EXP-DATA]`, `[CHECKPOINT]`.

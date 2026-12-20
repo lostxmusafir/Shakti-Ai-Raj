@@ -99,3 +99,15 @@ async def test_background_analysis_failure_is_persisted_without_leaking_details(
     failures = [m for m in messages.json() if m.get("analysis_id") == analysis_id]
     assert len(failures) == 1
     assert "Please retry" in failures[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_request_id_header_and_metrics_endpoint():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        health = await ac.get("/api/v1/health")
+        assert health.status_code == 200
+        assert health.headers.get("x-request-id", "").startswith("req_")
+        metrics = await ac.get("/metrics")
+        assert metrics.status_code == 200
+        assert "zydrakon_http_requests_total" in metrics.text
+        assert "zydrakon_analysis_runs" in metrics.text

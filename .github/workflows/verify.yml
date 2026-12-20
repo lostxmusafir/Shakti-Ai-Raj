@@ -13,18 +13,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements.txt
       - name: Run deterministic backend gates
         env:
           PYTHONPATH: backend
+        # test_accuracy_30.py and test_golden_evaluation.py require experimental
+        # datasets under data/benchmark/public/* that stay on test-raj (AGENTS.md §2).
         run: >-
-          python -m pytest backend/tests -q
+          python -m pytest backend/tests -q -p no:cacheprovider
+          --ignore=backend/tests/test_accuracy_30.py
           --ignore=backend/tests/test_golden_evaluation.py
           --ignore=backend/tests/test_internet_blind_eval.py
           --ignore=backend/tests/test_mistral_provider.py
-          --ignore=backend/tests/test_nexus_10_qa.py
-          --ignore=backend/tests/test_nexus_30_qa.py
 
   frontend:
     runs-on: ubuntu-latest
@@ -39,5 +42,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run lint
+      - run: npm run typecheck
+      - run: npx eslint src
+      - run: npm test
       - run: npm run build
