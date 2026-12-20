@@ -52,3 +52,20 @@ async def test_login_with_unknown_email_still_does_password_hashing_work(monkeyp
     with pytest.raises(UnauthorizedError):
         await AuthService().authenticate("nobody-here@example.com", "whatever-password")
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_short_window_check_does_not_reset_a_long_window_count():
+    from app.core.rate_limit import RateLimitRule, RateLimitService
+    from app.db.mongodb import MongoDBManager
+
+    if not MongoDBManager.is_mock:
+        pytest.skip("local counters only apply in mock mode")
+    service = RateLimitService()
+    hourly = RateLimitRule(2, 3600)
+    await service.check("upload", "u1", hourly)
+    await service.check("login", "ip", RateLimitRule(5, 60))
+    allowed, _, _ = await service.check("upload", "u1", hourly)
+    assert allowed
+    allowed, _, _ = await service.check("upload", "u1", hourly)
+    assert not allowed

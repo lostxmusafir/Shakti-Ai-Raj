@@ -20,7 +20,7 @@ class RateLimitRule:
 
 class RateLimitService:
     def __init__(self) -> None:
-        self._local: Dict[Tuple[str, int], int] = {}
+        self._local: Dict[Tuple[str, int], Tuple[int, int]] = {}
         self._lock = asyncio.Lock()
         self._index_ready = False
 
@@ -38,13 +38,15 @@ class RateLimitService:
 
         if MongoDBManager.is_mock:
             async with self._lock:
+                # Each entry keeps its own end time: windows of different lengths share this map,
+                # so dropping by start time would erase a long window whenever a short one is checked.
                 self._local = {
-                    item: count for item, count in self._local.items()
-                    if item[1] >= window_start
+                    item: value for item, value in self._local.items()
+                    if value[1] > now
                 }
                 local_key = (f"{scope}:{key}", window_start)
-                count = self._local.get(local_key, 0) + 1
-                self._local[local_key] = count
+                count = self._local.get(local_key, (0, 0))[0] + 1
+                self._local[local_key] = (count, window_start + rule.window_seconds)
                 remaining = max(0, rule.limit - count)
                 return count <= rule.limit, remaining, window_start + rule.window_seconds
 
