@@ -438,12 +438,13 @@ async def plan_with_ai(
     """Invokes AI Provider with dataset schemas to construct a deterministic AnalysisPlan AST."""
     datasets = [DatasetRef(file_id=fid, alias=f"ds_{idx+1}") for idx, fid in enumerate(file_ids)]
     profiles = [files_map[fid].schema_profile or {} for fid in file_ids]
-    if settings.ENABLE_LEGACY_SHORTCUTS:
-        entry_plan = orch._entry_count_plan(question, file_ids, files_map)
-        if entry_plan:
-            shortcut = PlanValidator.validate_plan(entry_plan, files_map)
-            if not find_gap(question, shortcut, profiles):
-                return shortcut
+    # Counting debit and credit entries is a bookkeeping rule that needs only columns named Debit and Credit,
+    # so it stays on whatever the legacy flag says.
+    entry_plan = orch._entry_count_plan(question, file_ids, files_map)
+    if entry_plan:
+        shortcut = PlanValidator.validate_plan(entry_plan, files_map)
+        if not find_gap(question, shortcut, profiles):
+            return shortcut
 
     first_file = files_map[file_ids[0]]
     first_profile = first_file.schema_profile or {}
