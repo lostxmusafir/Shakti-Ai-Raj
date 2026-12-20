@@ -42,9 +42,18 @@ class AuthService:
             email, settings.SEED_TECH_ADMIN_PASSWORD, "Technical Administrator", role="tech_admin", unit_id="global"
         )
 
+    _decoy: str = ""
+
+    def _decoy_hash(self) -> str:
+        if not self._decoy:
+            self._decoy = hash_password("decoy-password-for-timing")
+        return self._decoy
+
     async def authenticate(self, email: str, password: str) -> User:
         user = await self.user_repo.find_one({"email": email.lower().strip()})
         if not user:
+            # Do the same hashing work as for a real account so response time does not reveal which emails exist.
+            verify_password(password, self._decoy_hash())
             raise UnauthorizedError("Incorrect email or password.")
         if not verify_password(password, user.hashed_password):
             raise UnauthorizedError("Incorrect email or password.")

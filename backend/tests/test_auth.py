@@ -39,3 +39,16 @@ async def test_auth_service_registration_and_login():
     # Bad password
     with pytest.raises(Exception):
         await auth_svc.authenticate(email, "WrongPassword")
+
+
+@pytest.mark.asyncio
+async def test_login_with_unknown_email_still_does_password_hashing_work(monkeypatch):
+    from app.auth import service as service_module
+    from app.core.exceptions import UnauthorizedError
+
+    calls = []
+    real = service_module.verify_password
+    monkeypatch.setattr(service_module, "verify_password", lambda p, h: calls.append(h) or real(p, h))
+    with pytest.raises(UnauthorizedError):
+        await AuthService().authenticate("nobody-here@example.com", "whatever-password")
+    assert len(calls) == 1
