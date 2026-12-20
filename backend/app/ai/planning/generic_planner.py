@@ -835,9 +835,12 @@ class QuestionEngine:
             order, measure_phrase, group_phrase = match.group(1), match.group(2), match.group(3)
         else:
             group_phrase, order, measure_phrase = match.group(1), match.group(2), match.group(3)
+        # "most records" is a row count, which the count rules answer.
+        if set(measure_phrase.split()) & COUNT_WORDS:
+            return None
         group = self._resolve_dimension(group_phrase)
-        measure = self._resolve_measure(measure_phrase, interp=interp)
-        if group is None or measure is None:
+        measure, score = self.schema.find_column(measure_phrase, roles=("measure",))
+        if group is None or measure is None or score < 0.6:
             return None
         ascending = order in {"kam", "lowest", "least"}
         interp.intent = "bottom_n" if ascending else "top_n"
