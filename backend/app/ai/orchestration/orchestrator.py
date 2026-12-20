@@ -336,7 +336,7 @@ class AnalysisOrchestrator:
         file_paths_map: Dict[str, str] = {}
         for fid in file_ids:
             f_record = await self.file_repo.get_by_id(fid, unit_id=unit_id)
-            if not f_record and role == "super_admin":
+            if not f_record and role in ("super_admin", "tech_admin"):
                 f_record = await self.file_repo.get_by_id(fid)
             if f_record:
                 files_map[fid] = f_record
