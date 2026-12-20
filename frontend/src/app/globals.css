@@ -322,3 +322,11 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Print / Save as PDF: only the conversation, on white paper. */
+@media print {
+  aside, header, nav, form, button, [role="dialog"] { display: none !important; }
+  html, body, main, #main { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
+  * { box-shadow: none !important; animation: none !important; }
+  main, #main, main * { max-height: none !important; overflow: visible !important; }
+}
