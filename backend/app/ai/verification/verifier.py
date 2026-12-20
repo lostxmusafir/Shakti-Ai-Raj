@@ -286,9 +286,13 @@ class ResultVerifier:
                         if col_roles_lower.get(c, "") in ("measure", "sparse_measure") and c not in n_a_cols_lower
                     )
                     fam_name_match = any(w in q_lower for w in fam_concepts)
-                    if "transaction" in fname and any(w in q_lower for w in ["transaction", "transactions", "debit", "credit"]):
+                    # Name hints tied to two sample datasets stay behind the legacy flag.
+                    from app.core.config import settings as _settings
+                    if not _settings.ENABLE_LEGACY_SHORTCUTS:
+                        pass
+                    elif "transaction" in fname and any(w in q_lower for w in ["transaction", "transactions", "debit", "credit"]):
                         fam_name_match = True
-                    if ("incident" in fname or "dlp" in fname) and any(w in q_lower for w in ["incident", "incidents", "dlp", "security"]):
+                    if _settings.ENABLE_LEGACY_SHORTCUTS and ("incident" in fname or "dlp" in fname) and any(w in q_lower for w in ["incident", "incidents", "dlp", "security"]):
                         fam_name_match = True
 
                     if fam_name_match:
