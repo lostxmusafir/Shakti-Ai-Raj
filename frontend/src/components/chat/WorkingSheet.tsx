@@ -126,11 +126,22 @@ export function WorkingLine({
 }
 
 /** One line once the work is finished; opens to every step. */
-export function FinishedSheet({ steps, stopped = false }: { steps: ActivityStep[]; stopped?: boolean }) {
+export function FinishedSheet({
+  steps,
+  stopped = false,
+  onReaskVerbatim,
+  busy = false,
+}: {
+  steps: ActivityStep[];
+  stopped?: boolean;
+  onReaskVerbatim?: () => void;
+  busy?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   if (!steps.length) return null;
   const total = steps.reduce((sum, step) => sum + (step.duration_ms ?? 0), 0);
   const flagged = steps.filter((step) => step.state === "warning" || step.state === "failed").length;
+  const restated = steps.find((step) => step.key === "understand" && step.detail?.startsWith("Understood as:"))?.detail;
   return (
     <section>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-2.5 text-left text-soft hover:text-ink">
@@ -144,6 +155,21 @@ export function FinishedSheet({ steps, stopped = false }: { steps: ActivityStep[
         </span>
         <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
       </button>
+      {restated ? (
+        <p className="mt-1 pl-7 text-[14px] text-soft">
+          {restated}
+          {onReaskVerbatim ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onReaskVerbatim}
+              className="ml-2 text-brand underline-offset-4 hover:underline disabled:opacity-50"
+            >
+              Not what I meant
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       {open ? (
         <ol className="mt-1">
           {steps.map((step) => (

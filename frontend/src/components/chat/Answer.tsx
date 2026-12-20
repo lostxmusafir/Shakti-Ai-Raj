@@ -251,7 +251,17 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
   );
 }
 
-export function Answer({ message, onAskAgain, busy }: { message: ChatMessage; onAskAgain?: () => void; busy: boolean }) {
+export function Answer({
+  message,
+  onAskAgain,
+  onReaskVerbatim,
+  busy,
+}: {
+  message: ChatMessage;
+  onAskAgain?: () => void;
+  onReaskVerbatim?: () => void;
+  busy: boolean;
+}) {
   const { metadata } = message;
   const result = metadata?.result as AnswerResult | undefined;
   const parsed = useMemo(() => parseAnswer(message.content), [message.content]);
@@ -269,7 +279,7 @@ export function Answer({ message, onAskAgain, busy }: { message: ChatMessage; on
 
   return (
     <div className="space-y-4">
-      <FinishedSheet steps={steps} />
+      <FinishedSheet steps={steps} onReaskVerbatim={onReaskVerbatim} busy={busy} />
       {provisional ? (
         <p className="flex items-start gap-2 rounded-md border border-alert/40 bg-alert/[0.07] px-4 py-2.5 text-alert">
           <CircleAlert className="mt-0.5 size-5 shrink-0" />

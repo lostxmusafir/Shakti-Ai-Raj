@@ -464,11 +464,12 @@ export const api = {
     chatId: string,
     content: string,
     fileIds: string[] = [],
-    aiTier: "low" | "pro" = "low"
+    aiTier: "low" | "pro" = "low",
+    skipRewrite: boolean = false
   ): Promise<{ message_id: string; analysis_id: string; status: string }> {
     return fetchWithAuth(`/api/v1/chats/${chatId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content, file_ids: fileIds, ai_tier: aiTier }),
+      body: JSON.stringify({ content, file_ids: fileIds, ai_tier: aiTier, skip_rewrite: skipRewrite }),
     });
   },
 

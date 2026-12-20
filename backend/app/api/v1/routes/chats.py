@@ -264,6 +264,7 @@ async def send_message(
         chat_id=chat_id,
         file_ids=file_ids,
         ai_tier=req.ai_tier or "low",
+        skip_rewrite=bool(req.skip_rewrite),
     )
 
     async def execute_and_save_assistant_reply():

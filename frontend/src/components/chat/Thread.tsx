@@ -151,9 +151,9 @@ export function Thread({ chatId }: { chatId: string }) {
   }, []);
 
   const ask = useCallback(
-    async (question: string, ids: string[], tier: Tier) => {
+    async (question: string, ids: string[], tier: Tier, skipRewrite = false) => {
       pinned.current = true;
-      await send(question, ids, tier);
+      await send(question, ids, tier, skipRewrite);
     },
     [send],
   );
@@ -163,12 +163,13 @@ export function Thread({ chatId }: { chatId: string }) {
     document.getElementById("composer")?.focus();
   }, []);
 
-  const askAgain = async (question: ChatMessage) => {
+  const askAgain = async (question: ChatMessage, skipRewrite = false) => {
     try {
       await ask(
         question.content,
         attached(question).filter((id) => files.some((file) => file.id === id)),
         localStorage.getItem("analyst-tier") === "pro" ? "pro" : "low",
+        skipRewrite,
       );
     } catch (err) {
       toast(messageOf(err, "Your question was not sent. Try again."), "bad");
@@ -271,7 +272,12 @@ export function Thread({ chatId }: { chatId: string }) {
               const asked = messages.slice(0, index).findLast((item) => item.role === "user");
               return (
                 <div key={message.id} className="mt-5">
-                  <Answer message={message} busy={busy} onAskAgain={asked ? () => void askAgain(asked) : undefined} />
+                  <Answer
+                    message={message}
+                    busy={busy}
+                    onAskAgain={asked ? () => void askAgain(asked) : undefined}
+                    onReaskVerbatim={asked ? () => void askAgain(asked, true) : undefined}
+                  />
                 </div>
               );
             })}

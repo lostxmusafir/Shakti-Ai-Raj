@@ -209,7 +209,7 @@ export function useThread(chatId: string, onSettled: () => void) {
 
   /** Rejects, leaving the thread unchanged, when the question was not accepted. */
   const send = useCallback(
-    async (content: string, fileIds: string[], tier: Tier) => {
+    async (content: string, fileIds: string[], tier: Tier, skipRewrite = false) => {
       const draft: ChatMessage = {
         id: `draft-${crypto.randomUUID()}`,
         chat_id: chatId,
@@ -223,7 +223,7 @@ export function useThread(chatId: string, onSettled: () => void) {
       setMessages((list) => [...list, draft]);
       setRun(newRun(null));
       try {
-        const accepted = await api.sendMessage(chatId, content, fileIds, tier);
+        const accepted = await api.sendMessage(chatId, content, fileIds, tier, skipRewrite);
         setMessages((list) => list.map((item) => (item.id === draft.id ? { ...item, id: accepted.message_id } : item)));
         patchRun({ analysisId: accepted.analysis_id });
         void follow(accepted.analysis_id);

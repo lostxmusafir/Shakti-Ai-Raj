@@ -10,13 +10,29 @@ from app.ai.orchestration.state import AnalysisState
 logger = logging.getLogger(__name__)
 
 
+async def _previous_plan(orch: Any, chat_id: Optional[str]) -> Optional[dict]:
+    if not chat_id:
+        return None
+    try:
+        runs = await orch.analysis_repo.find_many(
+            {"chat_id": chat_id, "status": "completed"}, sort_by="created_at", direction=-1, limit=1
+        )
+        if runs and getattr(runs[0], "plan", None):
+            return runs[0].plan
+    except Exception:
+        return None
+    return None
+
+
 async def standalone_question(
     orch: Any,
     question: str,
     ctx: AIContext,
     file_ids: Optional[List[str]] = None,
 ) -> tuple[str, bool]:
-    """A follow-up such as "which values?" written out in full using the turns before it."""
+    """A follow-up such as "which values?" written out in full using the turns and plan before it."""
+    if getattr(ctx, "skip_rewrite", False):
+        return question, False
     try:
         history = await orch._get_chat_history(ctx.chat_id, question, limit=4)
         if not followup.might_depend_on_earlier_turns(question, history):
@@ -27,8 +43,24 @@ async def standalone_question(
             columns = [c["name"] for f in files.values() for c in (f.schema_profile or {}).get("columns", []) if c.get("name")]
         except Exception:
             pass
-        reply = await orch._generate_with_failover(followup.build_messages(question, history, columns), ai_tier=ctx.ai_tier, temperature=0.0)
+        prev_plan = await _previous_plan(orch, ctx.chat_id)
+        messages = followup.build_messages(question, history, columns, previous_plan=prev_plan)
+        reply = await orch._generate_with_failover(messages, ai_tier=ctx.ai_tier, temperature=0.0)
         rewritten = followup.clean_rewrite(question, reply)
+        ok, reason = followup.verify_rewrite(question, rewritten, columns)
+        if not ok:
+            retry_messages = [
+                *messages,
+                {"role": "assistant", "content": rewritten},
+                {"role": "user", "content": f"That rewrite is invalid: {reason} Reply with ONE corrected standalone question only."},
+            ]
+            reply2 = await orch._generate_with_failover(retry_messages, ai_tier=ctx.ai_tier, temperature=0.0)
+            rewritten2 = followup.clean_rewrite(question, reply2)
+            ok2, _ = followup.verify_rewrite(question, rewritten2, columns)
+            if not ok2:
+                logger.info("Follow-up rewrite rejected twice (%s); keeping original", reason)
+                return question, False
+            rewritten = rewritten2
         return rewritten, rewritten.strip().lower() != question.strip().lower()
     except Exception as exc:
         logger.info("Follow-up check skipped: %s", exc)

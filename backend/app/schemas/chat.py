@@ -20,6 +20,7 @@ class SendMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
     file_ids: List[str] = Field(default_factory=list, max_length=10)
     ai_tier: Optional[str] = "low"  # "low" -> Mistral 3B, "pro" -> Zhipu GLM-4-Flash
+    skip_rewrite: bool = False
 
 class MessageResponse(BaseModel):
     id: str
