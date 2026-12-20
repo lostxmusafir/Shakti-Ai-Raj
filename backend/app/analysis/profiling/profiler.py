@@ -46,6 +46,12 @@ class DataProfiler:
                         break
             if separator and separator != ",":
                 df = pl.read_csv(file_path, separator=separator, infer_schema_length=10000, ignore_errors=True)
+        # DuckDB names a blank header "column<position>" when it loads the file, so the profile
+        # must use that same name or questions about the column would not find it. A blank first
+        # column is a saved row index, which the profile leaves out on purpose.
+        blank = {name: f"column{index}" for index, name in enumerate(df.columns) if index > 0 and not name.strip()}
+        if blank:
+            df = df.rename({name: new for name, new in blank.items()})
         return DataProfiler._extract_profile_from_df(df, sheet_names=["Sheet1"])
 
     @staticmethod
