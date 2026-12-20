@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo ===================================================
-echo     Starting Universal AI Analyst Platform
+echo     Starting Zydrakon AI Platform
 echo ===================================================
 echo.
 
@@ -95,9 +95,9 @@ echo   * Backend:  http://localhost:8000  (API docs: http://localhost:8000/docs)
 echo   * Frontend: http://localhost:3000
 echo.
 
-start "Universal AI Analyst Backend" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+start "Zydrakon AI Backend" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
-start "Universal AI Analyst Frontend" /D "%~dp0frontend" cmd /k "npm run dev"
+start "Zydrakon AI Frontend" /D "%~dp0frontend" cmd /k "npm run dev"
 
 echo Both services have been started in separate terminal windows.
 echo To stop them at any time, run stop.bat or close their windows.

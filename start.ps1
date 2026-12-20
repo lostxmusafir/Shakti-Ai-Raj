@@ -1,9 +1,9 @@
-# Universal AI Analyst - PowerShell Launcher
+# Zydrakon AI - PowerShell Launcher
 $ErrorActionPreference = 'Continue'
 Set-Location -Path $PSScriptRoot
 
 Write-Host "===================================================" -ForegroundColor Cyan
-Write-Host "    Starting Universal AI Analyst Platform" -ForegroundColor Cyan
+Write-Host "    Starting Zydrakon AI Platform" -ForegroundColor Cyan
 Write-Host "===================================================" -ForegroundColor Cyan
 Write-Host ""
 

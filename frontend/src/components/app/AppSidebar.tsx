@@ -7,6 +7,7 @@ import { BookOpenCheck, MessageCircle, Monitor, Moon, Pencil, Plus, Search, Sun,
 import type { ChatSession } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { setTheme, useTheme, type ThemeChoice } from "@/lib/theme";
+import { useBrand } from "@/lib/useBrand";
 import { ConfirmDialog, Mark } from "@/components/ui";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 
@@ -139,13 +140,14 @@ function ChatRow({ chat, active, onNavigate }: { chat: ChatSession; active: bool
 export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onNavigate: () => void }) {
   const pathname = usePathname();
   const { user, chats } = useWorkspace();
+  const brand = useBrand();
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-1 p-3">
         <Link href="/chat" onClick={onNavigate} className="mb-3 flex items-center gap-2.5 rounded-md px-1 py-1">
           <Mark className="size-7" />
-          <span className="display text-lg">Zydrakon AI</span>
+          <span className="display text-lg">{brand.name}</span>
         </Link>
         <Link href="/chat" onClick={onNavigate} className="btn btn-quiet justify-start px-2.5">
           <Plus className="size-4" /> New question

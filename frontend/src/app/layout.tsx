@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anek_Devanagari, Anek_Latin, JetBrains_Mono } from "next/font/google";
+import { DEFAULT_BRAND } from "@/lib/brand";
 import "./globals.css";
 
 const sans = Anek_Latin({ subsets: ["latin"], axes: ["wdth"], variable: "--font-sans", display: "swap" });
@@ -8,7 +9,7 @@ const deva = Anek_Devanagari({ subsets: ["devanagari"], variable: "--font-deva",
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  title: { default: "Zydrakon AI", template: "%s | Zydrakon AI" },
+  title: { default: DEFAULT_BRAND.name, template: `%s | ${DEFAULT_BRAND.name}` },
   description: "Ask questions about your data and see how every answer was worked out.",
 };
 

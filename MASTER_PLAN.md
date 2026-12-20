@@ -1,4 +1,4 @@
-# Universal AI Analyst — Master Product, Architecture & Implementation Plan
+# Zydrakon AI — Master Product, Architecture & Implementation Plan
 
 **Status:** Build-ready engineering blueprint (not implemented)  
 **Edition:** 1.0 — MongoDB Atlas architecture  

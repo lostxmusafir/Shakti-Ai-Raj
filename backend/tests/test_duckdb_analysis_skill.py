@@ -85,7 +85,7 @@ def test_duckdb_skill_manifest_registered():
     text = path.read_text(encoding="utf-8")
     assert "name: data-analysis-with-duckdb" in text
     assert "DuckDB" in text
-    assert "Universal AI Analyst Pipeline" in text
+    assert "Zydrakon AI Pipeline" in text
 
 
 def test_routing_total_sales_region_wise(tmp_path):

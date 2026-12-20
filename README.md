@@ -1,4 +1,4 @@
-# Universal AI Analyst
+# Zydrakon AI
 
 An enterprise-grade, policy-aware internal AI Data Analyst with a deterministic calculation engine and MongoDB Atlas tenancy isolation.
 

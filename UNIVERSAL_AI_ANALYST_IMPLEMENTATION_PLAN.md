@@ -1,4 +1,4 @@
-# Universal AI Analyst — Implementation Plan
+# Zydrakon AI — Implementation Plan
 
 **Project status:** Initial architecture and implementation roadmap  
 **Primary goal:** Build an internal, policy-aware AI data analyst for company use.  

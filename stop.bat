@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ===================================================
-echo     Stopping Universal AI Analyst Services
+echo     Stopping Zydrakon AI Services
 echo ===================================================
 echo.
 
@@ -23,7 +23,7 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":3000 " ^| findstr "LISTENIN
 )
 
 echo.
-echo All Universal AI Analyst background servers stopped.
+echo All Zydrakon AI background servers stopped.
 echo You can now safely close the server console windows.
 echo.
 pause

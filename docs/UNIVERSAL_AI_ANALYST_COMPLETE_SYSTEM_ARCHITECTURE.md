@@ -1,4 +1,4 @@
-# Universal AI Analyst — Complete System Architecture
+# Zydrakon AI — Complete System Architecture
 
 **Evidence date:** 24 November 2026  
 **Repository:** `C:\Users\DREAM\Desktop\AI`  

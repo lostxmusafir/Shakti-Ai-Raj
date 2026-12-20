@@ -13,14 +13,14 @@ tools: ["duckdb", "query-compiler", "validator", "verifier"]
 # Data Analysis with DuckDB AI Skill Guide
 
 ## Overview & Engine Architecture
-DuckDB is an embedded, columnar analytical SQL database engine optimized for fast, complex analytical queries (OLAP) directly on local tabular files (CSV, Parquet, and Excel). In the Universal AI Analyst system, the `data-analysis-with-duckdb` skill equips the query planner to formulate structured, safe, deterministic analytical execution plans for tabular data without copying large datasets into memory or bypassing core governance.
+DuckDB is an embedded, columnar analytical SQL database engine optimized for fast, complex analytical queries (OLAP) directly on local tabular files (CSV, Parquet, and Excel). In the Zydrakon AI system, the `data-analysis-with-duckdb` skill equips the query planner to formulate structured, safe, deterministic analytical execution plans for tabular data without copying large datasets into memory or bypassing core governance.
 
 ### Architectural Pipeline & Execution Lifecycle
 The skill guides query formulation, ensuring all operations flow through the project's strict validation and verification pipeline:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                    Universal AI Analyst Pipeline                        │
+│                         Zydrakon AI Pipeline                            │
 │                                                                         │
 │  1. User Question (Natural Language, Hindi, Hinglish, English)          │
 │       │                                                                 │

@@ -8,6 +8,7 @@ import { parseAnswer } from "@/lib/answer";
 import { cn } from "@/lib/cn";
 import { downloadText, formatNumber, plural } from "@/lib/format";
 import { suggestQuestions } from "@/lib/suggestions";
+import { useBrand } from "@/lib/useBrand";
 import { messageOf, useWorkspace, type Tier } from "@/components/app/workspace";
 import { Answer } from "@/components/chat/Answer";
 import { Clarify } from "@/components/chat/Clarify";
@@ -103,6 +104,7 @@ function toMarkdown(title: string, messages: ChatMessage[]): string {
 
 export function Thread({ chatId }: { chatId: string }) {
   const { chats, files, refreshChats, uploadFiles, toast } = useWorkspace();
+  const brand = useBrand();
   const { messages, loading, loadError, run, notice, send, stop, answerInterrupt, retryLoad } = useThread(chatId, refreshChats);
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<string[] | null>(null);
@@ -131,8 +133,8 @@ export function Thread({ chatId }: { chatId: string }) {
   }, [messages, run, notice, loading, answered]);
 
   useEffect(() => {
-    document.title = `${title} | Zydrakon AI`;
-  }, [title]);
+    document.title = `${title} | ${brand.name}`;
+  }, [title, brand.name]);
 
   useEffect(() => {
     if (!panel) return;

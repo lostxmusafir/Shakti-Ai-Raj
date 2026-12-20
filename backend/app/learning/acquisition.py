@@ -157,7 +157,7 @@ class DatasetAcquisition:
         if target.exists() and not force:
             return DownloadResult(source.dataset_id, "already_present", str(target), self._sha256(target), target.stat().st_size)
 
-        request = urllib.request.Request(source.official_url, headers={"User-Agent": "UniversalAIAnalyst/1.0"})
+        request = urllib.request.Request(source.official_url, headers={"User-Agent": "ZydrakonAI/1.0"})
         temporary = target.with_suffix(target.suffix + ".part")
         last_error: Optional[str] = None
         for attempt in range(MAX_RETRIES):

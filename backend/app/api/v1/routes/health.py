@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from app.ai.orchestration import identity
 from app.db.mongodb import MongoDBManager
 from app.core.config import settings
 
@@ -9,6 +10,10 @@ async def health_check():
     mongo_ok = await MongoDBManager.ping()
     return {
         "status": "healthy" if mongo_ok else "degraded",
+        "brand": {
+            "name": identity.NAME,
+            "creator": identity.CREATOR,
+        },
         "database": {
             "connected": mongo_ok,
             "engine": (

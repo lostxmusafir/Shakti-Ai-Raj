@@ -1,8 +1,8 @@
-# Universal AI Analyst - PowerShell Stop Script
+# Zydrakon AI - PowerShell Stop Script
 $ErrorActionPreference = 'SilentlyContinue'
 
 Write-Host "===================================================" -ForegroundColor Cyan
-Write-Host "    Stopping Universal AI Analyst Services" -ForegroundColor Cyan
+Write-Host "    Stopping Zydrakon AI Services" -ForegroundColor Cyan
 Write-Host "===================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -21,5 +21,5 @@ if (-not $found) {
     Write-Host "No active services found listening on ports 8000 or 3000." -ForegroundColor Gray
 } else {
     Write-Host ""
-    Write-Host "All Universal AI Analyst background servers stopped." -ForegroundColor Green
+    Write-Host "All Zydrakon AI background servers stopped." -ForegroundColor Green
 }

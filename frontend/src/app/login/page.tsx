@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useBrand } from "@/lib/useBrand";
 import { Mark, Tick } from "@/components/ui";
 
 const EXAMPLE: [string, string, string][] = [
@@ -43,6 +44,7 @@ function ExampleSheet() {
 
 export default function LoginPage() {
   const router = useRouter();
+  const brand = useBrand();
   const [creating, setCreating] = useState(false);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,7 @@ export default function LoginPage() {
         <div className="mx-auto w-full max-w-sm">
           <div className="flex items-center gap-3">
             <Mark className="size-9" />
-            <span className="display text-xl">Zydrakon AI</span>
+            <span className="display text-xl">{brand.name}</span>
           </div>
           <h1 className="display mt-10 text-4xl">{creating ? "Create your account" : "Sign in"}</h1>
           <p className="mt-2 text-soft">

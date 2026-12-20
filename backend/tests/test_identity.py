@@ -35,3 +35,12 @@ async def test_the_answer_comes_from_zydrakon_even_with_a_file_attached():
                 break
             await asyncio.sleep(0.25)
     assert "Zydrakon AI" in messages[-1]["content"] and "Raj Patil" in messages[-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_health_exposes_brand_from_identity():
+    async with _client() as ac:
+        resp = await ac.get("/api/v1/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["brand"] == {"name": identity.NAME, "creator": identity.CREATOR}

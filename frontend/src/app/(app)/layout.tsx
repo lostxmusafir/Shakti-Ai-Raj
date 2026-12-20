@@ -8,9 +8,11 @@ import { CommandPalette } from "@/components/app/CommandPalette";
 import { useWorkspace, WorkspaceProvider } from "@/components/app/workspace";
 import { ErrorNote, Mark } from "@/components/ui";
 import { LeafLoader } from "@/components/LeafLoader";
+import { useBrand } from "@/lib/useBrand";
 
 function Shell({ children }: { children: ReactNode }) {
   const { loading, error, user, reload } = useWorkspace();
+  const brand = useBrand();
   const [searching, setSearching] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -82,7 +84,7 @@ function Shell({ children }: { children: ReactNode }) {
           </button>
           <Link href="/chat" className="flex flex-1 items-center gap-2" aria-label="New question">
             <Mark className="size-6" />
-            <span className="display">Zydrakon AI</span>
+            <span className="display">{brand.name}</span>
           </Link>
           <button type="button" className="icon-btn" aria-label="Search" onClick={() => setSearching(true)}>
             <Search className="size-5" />

@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Universal AI Analyst Contracts",
+  "title": "Zydrakon AI Contracts",
   "description": "Standardized schemas for API errors, execution states, analysis plans, and provenance",
   "definitions": {
     "ApiError": {
