@@ -969,6 +969,12 @@ class QuestionEngine:
             return None
         if self._has_unresolved_filter_hint(text):
             return None
+        # "sales ka kitna" asks for an amount: the quantity words alone do not mean a row count
+        # when a measure is named and nothing says records, rows or entries.
+        only_quantity_words = not (tokens & (COUNT_WORDS - {"kitne", "kitni", "kitna"}))
+        measure, score = self.schema.find_column(text, roles=("measure",))
+        if only_quantity_words and measure is not None and score >= 0.6:
+            return None
         interp.intent = "scalar_metric"
         interp.aggregations = [("count", None, None, "total_records")]
         interp.limit = 1
