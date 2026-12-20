@@ -46,6 +46,24 @@ class PolicyEvaluator:
                 })
                 continue
 
+            # A rule may compare against another column (value_source) instead of a fixed value.
+            if val_source:
+                if val_source not in df.columns:
+                    rule_results.append({
+                        "rule_id": rule.rule_id,
+                        "status": "skipped",
+                        "reason": f"Column '{val_source}' not found in dataset."
+                    })
+                    continue
+                val = pl.col(val_source)
+            elif val is None and operator in ("equals", "not_equals", "greater_than", "less_than", "contains", "not_in"):
+                rule_results.append({
+                    "rule_id": rule.rule_id,
+                    "status": "skipped",
+                    "reason": "The rule has no value to compare against."
+                })
+                continue
+
             rule_violations = []
 
             # Check rules
