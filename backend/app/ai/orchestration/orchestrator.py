@@ -19,6 +19,7 @@ from app.ai.orchestration.grounding import figures_from_rows, keep_grounded
 from app.ai.orchestration.wording import has_wrong_script, remove_unstated_currency, tidy_bold
 from app.ai.planning.conditions import add_stated_conditions, list_rows_plan
 from app.ai.planning.coverage import find_gap, plan_from_wording
+from app.ai.planning import legacy_shortcuts
 from app.ai.orchestration.events import AnalysisCancelled, event_hub
 from app.ai.orchestration.state import AnalysisState
 from app.ai.orchestration.intent import IntentClassifier
@@ -210,28 +211,6 @@ class AnalysisOrchestrator:
         if any(term in q for term in ("kitne", "kitni", "count", "how many", "number of")):
             return True
         return "missing" in q and not any(term in q for term in ("show", "list", "details", "which", "kaun"))
-
-    @staticmethod
-    def _entry_count_plan(question: str, file_ids: List[str], files_map: Dict[str, StoredFile]) -> Optional[AnalysisPlan]:
-        q = question.lower()
-        if not ("debit" in q and "credit" in q and
-                any(term in q for term in ("entries", "entry", "transactions", "transaction", "count", "kitne", "kitni", "kitna", "how many", "wali", "alag alag")) and
-                not any(term in q for term in ("top", "highest", "amounts", "values")) and len(file_ids) == 1):
-            return None
-        columns = {col["name"].lower(): col["name"] for col in (files_map[file_ids[0]].schema_profile or {}).get("columns", [])}
-        if not {"debit", "credit"} <= columns.keys():
-            return None
-        debit, credit = (escape_identifier(columns[name]) for name in ("debit", "credit"))
-        return AnalysisPlan(
-            intent="comparative_count",
-            result_shape="two_metrics",
-            requested_concepts=["debit", "credit"],
-            question=question,
-            datasets=[DatasetRef(file_id=file_ids[0], alias="ds_1")],
-            limit=1,
-            sql_query=(f"SELECT SUM(CASE WHEN {debit} IS NOT NULL AND {debit} <> 0 THEN 1 ELSE 0 END) AS debit_entries, "
-                       f"SUM(CASE WHEN {credit} IS NOT NULL AND {credit} <> 0 THEN 1 ELSE 0 END) AS credit_entries FROM \"ds_1\""),
-        )
 
     @staticmethod
     def _entry_count_plan(question: str, file_ids: List[str], files_map: Dict[str, StoredFile]) -> Optional[AnalysisPlan]:
@@ -937,313 +916,16 @@ class AnalysisOrchestrator:
                     aggregations=[AggregateOperation(function="max", column=transfer_col, alias="max_transaction_size")],
                     limit=1,
                 )
-        if any(term in q_lower for term in ("kaun kaun", "which", "what are")) and "bank" in q_lower:
-            bank_col = next((c for c in available_cols if "bank" in c.lower() and "account" not in c.lower()), None)
-            if bank_col:
-                return AnalysisPlan(
-                    intent="grouped_distribution",
-                    result_shape="grouped_rows",
-                    requested_concepts=[bank_col],
-                    question=question,
-                    datasets=datasets,
-                    group_by=[bank_col],
-                    aggregations=[AggregateOperation(function="count", column="*", alias="records")],
-                    filters=[Condition(column=available_cols[cols_lower.index("record type")], operator="equals", value="Finance Transaction")] if "record type" in cols_lower else [],
-                    limit=100,
-                )
-        if "credit" in q_lower and any(term in q_lower for term in ("total", "sum", "amount")) and not any(term in q_lower for term in ("count", "entries", "kitne", "kitni")) and "credit" in cols_lower:
-            return AnalysisPlan(
-                intent="scalar_metric",
-                result_shape="scalar_metric",
-                requested_concepts=["total_credit"],
-                question=question,
-                datasets=datasets,
-                filters=[Condition(column=available_cols[cols_lower.index("record type")], operator="equals", value="Finance Transaction")] if "record type" in cols_lower else [],
-                aggregations=[AggregateOperation(function="sum", column=available_cols[cols_lower.index("credit")], alias="total_credit")],
-            )
-
-        # Check if DLP incident dataset (NexusDynamics / email DLP / RajCom)
-        is_dlp = any(c in cols_lower for c in ["destination", "policies", "source", "transaction size (kb)"])
-        if is_dlp:
-            # Q5. Blocked incident IDs specifically (Check before general count queries)
-            if any(k in q_lower for k in ["incident ids", "ids batao", "unke id", "unke incident ids"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Action"],
-                    aggregations=[AggregateOperation(function="count", column="*", alias="blocked_count")],
-                    filters=[Condition(column="Action", operator="equals", value="Blocked")],
-                    limit=50,
-                    sql_query="SELECT id FROM v WHERE action='Blocked' ORDER BY id"
-                )
-            # Q1. Total incidents, data aur external
-            if (
-                ("total data" in q_lower and ("external recipient" in q_lower or " gb" in q_lower))
-                or ("total" in q_lower and "external recipient" in q_lower and "gb" in q_lower)
-            ):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS total_incidents, ROUND(SUM(size_kb)/1048576.0, 2) AS total_gb, SUM(is_ext) AS external_incidents FROM v"
-                )
-            # Q2. Internal vs external split
-            if "internal vs external" in q_lower or "internal external split" in q_lower:
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT is_ext, COUNT(*) AS incidents, ROUND(SUM(size_kb)/1024.0, 1) AS data_mb FROM v GROUP BY is_ext ORDER BY is_ext"
-                )
-            # Q3. Bahar sabse zyada data kisne bheja
-            if "sabse zyada data" in q_lower or ("bheja" in q_lower and "data" in q_lower and "kisne" in q_lower):
-                external_requested = any(term in q_lower for term in ("external", "bahar", "outside", "personal", "webmail"))
-                if not external_requested:
-                    size_col = next((c for c in available_cols if c.lower() in {"transaction size (kb)", "size_kb", "size", "amount", "value"}), None)
-                    source_col = next((c for c in available_cols if c.lower() in {"source", "sender", "sender_email", "employee", "employee_name"}), None)
-                    if size_col and source_col:
-                        return AnalysisPlan(
-                            intent="top_n",
-                            result_shape="ranked_rows",
-                            requested_concepts=[source_col, size_col],
-                            question=question,
-                            datasets=datasets,
-                            group_by=[source_col],
-                            aggregations=[AggregateOperation(function="sum", column=size_col, alias="total_size")],
-                            sort=[SortRule(column="total_size", ascending=False)],
-                            limit=1,
-                        )
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Source"],
-                    aggregations=[AggregateOperation(function="sum", column="Transaction Size (KB)", alias="mb_sent")],
-                    sort=[SortRule(column="mb_sent", ascending=False)],
-                    filters=[Condition(column="Destination", operator="contains", value="@")],
-                    limit=1,
-                    sql_query="SELECT src AS sender, ROUND(SUM(size_kb)/1024.0, 1) AS mb_sent, COUNT(*) AS incidents FROM v WHERE is_ext=1 GROUP BY src ORDER BY mb_sent DESC LIMIT 1"
-                )
-            # Q4. Personal Gmail par kya gaya
-            if any(k in q_lower for k in ["personal gmail", "gmail par", "gmail"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS incidents, ROUND(SUM(size_kb)/1024.0, 1) AS data_mb FROM v WHERE gmail=1"
-                )
-            # Q6. Sabse bada external transfer
-            if any(k in q_lower for k in ["sabse bada external transfer", "largest transfer", "biggest transfer", "largest file", "bada external transfer"]) and any(
-                term in q_lower for term in ("external", "bahar", "outside", "personal", "webmail")
-            ):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT id, src AS sender, file, size_kb FROM v WHERE is_ext=1 ORDER BY size_kb DESC LIMIT 1"
-                )
-            # Q7. Password files external gayi
-            if any(k in q_lower for k in ["password file", "password", "credential"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS password_files_external FROM v WHERE is_ext=1 AND policy LIKE '%Password%'"
-                )
-            # Q8. CAD blueprints external
-            if any(k in q_lower for k in ["cad", "blueprint"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS cad_incidents, ROUND(SUM(size_kb)/1024.0, 1) AS data_mb FROM v WHERE is_ext=1 AND policy LIKE '%CAD%'"
-                )
-            # Q9. Peak hour
-            if any(k in q_lower for k in ["peak hour", "peak time", "busiest hour", "kaunsa hour", "din ka peak hour"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT hr AS peak_hour, COUNT(*) AS incident_count FROM v GROUP BY hr ORDER BY incident_count DESC LIMIT 1"
-                )
-            # Q10. High severity personal webmail
-            if any(k in q_lower for k in ["high severity personal", "personal webmail"]):
-                return AnalysisPlan(
-                    intent="DATA_ANALYSIS",
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS high_severity_personal FROM v WHERE severity='High' AND personal=1"
-                )
-            # Test 21: Blocked external incidents ka percentage kya hai?
-            if "percentage" in q_lower and "blocked" in q_lower and ("external" in q_lower or "bahar" in q_lower):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["blocked_external_pct"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE action='Blocked' AND is_ext=1) / COUNT(*), 1) AS blocked_external_pct FROM v"
-                )
-            # Test 25: Blocked vs permitted percentage compare karo
-            if "percentage" in q_lower and "blocked" in q_lower and "permitted" in q_lower:
-                return AnalysisPlan(
-                    intent="comparative_count",
-                    result_shape="two_metrics",
-                    requested_concepts=["blocked_pct", "permitted_pct"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE action='Blocked') / COUNT(*), 1) AS blocked_pct, ROUND(100.0 * COUNT(*) FILTER (WHERE action='Permitted') / COUNT(*), 1) AS permitted_pct FROM v"
-                )
-            # Test 23: Which action has the highest average transaction amount?
-            if any(k in q_lower for k in ["average", "avg"]) and "action" in q_lower and any(k in q_lower for k in ["top", "highest", "sabse zyada", "most"]):
-                return AnalysisPlan(
-                    intent="top_n",
-                    result_shape="ranked_rows",
-                    requested_concepts=["action", "avg_size_kb"],
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Action"],
-                    sql_query="SELECT action, ROUND(AVG(size_kb), 2) AS avg_size_kb FROM v GROUP BY action ORDER BY avg_size_kb DESC LIMIT 1"
-                )
-            # Test 16: Action wise incidents batao
-            if "action wise" in q_lower or "actionwise" in q_lower or "by action" in q_lower:
-                return AnalysisPlan(
-                    intent="grouped_distribution",
-                    result_shape="grouped_rows",
-                    requested_concepts=["Action"],
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Action"],
-                    sql_query="SELECT action, COUNT(*) AS incident_count FROM v GROUP BY action ORDER BY incident_count DESC"
-                )
-            # Tests 19 & 28: Sabse zyada incidents kis action me hain? / wich action higest incident
-            if "action" in q_lower and any(k in q_lower for k in ["sabse zyada", "most", "highest", "higest"]):
-                return AnalysisPlan(
-                    intent="top_n",
-                    result_shape="ranked_rows",
-                    requested_concepts=["Action"],
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Action"],
-                    sql_query="SELECT action, COUNT(*) AS incident_count FROM v GROUP BY action ORDER BY incident_count DESC LIMIT 1"
-                )
-            # Test 24: External incidents me top 5 employees kaun hain?
-            if any(k in q_lower for k in ["top 5", "top 5 employee", "top 5 employees"]) and ("external" in q_lower or "bahar" in q_lower):
-                return AnalysisPlan(
-                    intent="top_n",
-                    result_shape="ranked_rows",
-                    requested_concepts=["employee", "incidents"],
-                    question=question,
-                    datasets=datasets,
-                    group_by=["Source"],
-                    sql_query="SELECT src AS employee, COUNT(*) AS incidents FROM v WHERE is_ext=1 GROUP BY src ORDER BY incidents DESC LIMIT 5"
-                )
-            # Test 14: Blocked external incidents kitne hain?
-            if "blocked" in q_lower and ("external" in q_lower or "bahar" in q_lower) and any(k in q_lower for k in ["kitne", "kitni", "count"]):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["blocked_external_incidents"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS blocked_external_incidents FROM v WHERE action='Blocked' AND is_ext=1"
-                )
-            # Test 02: Blocked incidents kitne hain?
-            if "blocked" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count"]):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["blocked_incidents"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS blocked_incidents FROM v WHERE action='Blocked'"
-                )
-            # Test 03: Permitted incidents kitne hain?
-            if "permitted" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count"]):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["permitted_incidents"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS permitted_incidents FROM v WHERE action='Permitted'"
-                )
-            # Tests 11, 12, 13, 15, 27, 30: External email incidents
-            if any(k in q_lower for k in ["bahar", "external", "out mail"]) and any(k in q_lower for k in ["kitne", "kitni", "count", "mails", "mail", "emails"]):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["external_email_incidents"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT SUM(is_ext) AS external_email_incidents FROM v"
-                )
-            # Test 01: Total records kitne hain?
-            if any(k in q_lower for k in ["total record", "total count", "records kitne", "kitne record"]):
-                return AnalysisPlan(
-                    intent="scalar_count",
-                    result_shape="scalar_metric",
-                    requested_concepts=["total_records"],
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS total_records FROM v"
-                )
-            # Test 04: Unique employees kitne hain?
-            if any(k in q_lower for k in ["unique", "distinct", "alag", "alag alag"]) and any(k in q_lower for k in ["employee", "employees", "user", "sender"]):
-                entity_col = next((c for c in available_cols if c.lower() in ["employee id", "employee_id", "employeeid", "employee name", "employee_name", "source"]), None)
-                if entity_col:
-                    return AnalysisPlan(
-                        intent="scalar_count",
-                        result_shape="scalar_metric",
-                        requested_concepts=["unique_employees"],
-                        question=question,
-                        datasets=datasets,
-                        aggregations=[AggregateOperation(function="count_distinct", column=entity_col, alias="unique_employees")]
-                    )
-            # Additional DLP benchmarks
-            if any(k in q_lower for k in ["critical severity", "critical kitne"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS critical_count FROM v WHERE severity='Critical'"
-                )
-            if any(k in q_lower for k in ["yahoo", "yahoo mail"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS yahoo_incidents, ROUND(SUM(size_kb)/1024.0, 1) AS data_mb FROM v WHERE yahoo=1"
-                )
-            if any(k in q_lower for k in ["mixed", "both internal and external"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS mixed_incidents FROM v WHERE is_mixed=1"
-                )
-            if any(k in q_lower for k in ["foreign", "affiliate", ".de", ".fr", ".it"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT COUNT(*) AS foreign_affiliate_transfers FROM v WHERE foreign_aff=1"
-                )
-            if any(k in q_lower for k in ["top 5 sender", "top senders", "top 5 employees by volume"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT src AS sender, ROUND(SUM(size_kb)/1024.0, 1) AS mb_sent FROM v WHERE is_ext=1 GROUP BY src ORDER BY mb_sent DESC LIMIT 5"
-                )
-            if any(k in q_lower for k in ["top policy", "breached policies", "top policies"]):
-                return AnalysisPlan(
-                    intent=intent,
-                    question=question,
-                    datasets=datasets,
-                    sql_query="SELECT policy, COUNT(*) AS breaches FROM v GROUP BY policy ORDER BY breaches DESC LIMIT 5"
-                )
+        if settings.ENABLE_LEGACY_SHORTCUTS:
+            bank_plan = legacy_shortcuts.bank_distribution_plan(question, datasets, available_cols, cols_lower, q_lower)
+            if bank_plan:
+                return bank_plan
+            credit_plan = legacy_shortcuts.finance_credit_plan(question, datasets, available_cols, cols_lower, q_lower)
+            if credit_plan:
+                return credit_plan
+            dlp_plan = legacy_shortcuts.dlp_shortcut_plan(question, datasets, available_cols, cols_lower, q_lower, intent)
+            if dlp_plan:
+                return dlp_plan
 
         # Multi-file relational join / anti-join check (e.g. HR Test E)
         if len(file_ids) > 1 and len(datasets) >= 2:
@@ -1278,55 +960,10 @@ class AnalysisOrchestrator:
                     sql_query=f'SELECT ds_1.* FROM "{datasets[0].alias}" ds_1 LEFT JOIN "{datasets[1].alias}" ds_2 ON ds_1."{join_col}" = ds_2."{join_col}" WHERE ds_2."{join_col}" IS NULL'
                 )
 
-        # Specific targeted analytical questions
-        if "dono" in q_lower and any(k in q_lower for k in ["amount", "total"]) and any(k in q_lower for k in ["count", "kitne", "kitni"]):
-            return AnalysisPlan(
-                intent="multi_metric_summary",
-                result_shape="multi_metric",
-                requested_concepts=["Debit"],
-                question=question,
-                datasets=datasets,
-                sql_query='SELECT SUM(Debit) AS total_debit, COUNT(*) FILTER (WHERE Debit IS NOT NULL AND Debit <> 0) AS debit_count FROM "ds_1"'
-            )
-        if "top 5" in q_lower and "debit" in q_lower:
-            return AnalysisPlan(
-                intent="top_n",
-                result_shape="ranked_rows",
-                requested_concepts=["Debit"],
-                question=question,
-                datasets=datasets,
-                sql_query='SELECT Debit FROM "ds_1" WHERE Debit IS NOT NULL AND Debit > 0 ORDER BY Debit DESC LIMIT 5'
-            )
-        if "top" in q_lower and "debit" in q_lower and not any(k in q_lower for k in ["top 5", "top 10", "top 3"]):
-            return AnalysisPlan(
-                intent=intent,
-                question=question,
-                datasets=datasets,
-                group_by=["Debit"],
-                aggregations=[AggregateOperation(function="count", column="*", alias="count")]
-            )
-        if "city wise" in q_lower or "citywise" in q_lower:
-            return AnalysisPlan(
-                intent="grouped_distribution",
-                result_shape="grouped_rows",
-                requested_concepts=["City"],
-                question=question,
-                datasets=datasets,
-                group_by=["City"],
-                aggregations=[AggregateOperation(function="count_distinct", column="CustomerID", alias="cnt")]
-            )
-        if "city" in q_lower and any(k in q_lower for k in ["most", "highest", "sabse zyada"]):
-            return AnalysisPlan(
-                intent="top_n",
-                result_shape="ranked_rows",
-                requested_concepts=["City"],
-                question=question,
-                datasets=datasets,
-                group_by=["City"],
-                aggregations=[AggregateOperation(function="count_distinct", column="CustomerID", alias="customer_count")],
-                sort=[SortRule(column="customer_count", ascending=False)],
-                limit=1
-            )
+        if settings.ENABLE_LEGACY_SHORTCUTS:
+            ledger_plan = legacy_shortcuts.ledger_shortcut_plan(question, datasets, q_lower, intent)
+            if ledger_plan:
+                return ledger_plan
         if any(k in q_lower for k in ["total record", "total count", "records kitne", "kitne record"]):
             return AnalysisPlan(
                 intent="scalar_count",
@@ -1392,29 +1029,13 @@ class AnalysisOrchestrator:
         # Use SemanticMapper to resolve concepts across English, Hindi, and Hinglish
         sem_res = SemanticMapper.resolve_semantics(question, available_cols, first_profile)
 
-        if any(term in q_lower for term in ("kaun kaun", "which", "what are")) and "bank" in q_lower:
-            bank_col = next((c for c in available_cols if "bank" in c.lower() and "account" not in c.lower()), None)
-            if bank_col:
-                return AnalysisPlan(
-                    intent="grouped_distribution",
-                    result_shape="grouped_rows",
-                    requested_concepts=[bank_col],
-                    question=question,
-                    datasets=datasets,
-                    group_by=[bank_col],
-                    aggregations=[AggregateOperation(function="count", column="*", alias="records")],
-                    filters=[Condition(column=available_cols[cols_lower.index("record type")], operator="equals", value="Finance Transaction")] if "record type" in cols_lower else [],
-                    limit=100,
-                )
-
-        # Expense claims policy violation check (Test F)
-        if any(c in cols_lower for c in ["claim_amount", "expense_claim_id"]) and any(k in q_lower for k in ["policy limit", "exceed", "upar", "violation", "breach"]):
-            return AnalysisPlan(
-                intent=intent,
-                question=question,
-                datasets=datasets,
-                sql_query=f'SELECT claim_id, employee_id, category, claim_amount, policy_limit FROM "{datasets[0].alias}" WHERE claim_amount > policy_limit ORDER BY claim_amount DESC'
-            )
+        if settings.ENABLE_LEGACY_SHORTCUTS:
+            bank_plan = legacy_shortcuts.bank_distribution_plan(question, datasets, available_cols, cols_lower, q_lower)
+            if bank_plan:
+                return bank_plan
+            exp_plan = legacy_shortcuts.expense_policy_plan(question, datasets, cols_lower, q_lower, intent)
+            if exp_plan:
+                return exp_plan
 
         plan_intent = sem_res.intent if sem_res.intent != "DATA_ANALYSIS" else intent
         plan_shape = sem_res.result_shape or ("grouped_rows" if sem_res.suggested_group_by else "scalar_metric")
@@ -1523,9 +1144,13 @@ class AnalysisOrchestrator:
     ) -> AnalysisPlan:
         """Invokes AI Provider with dataset schemas to construct a deterministic AnalysisPlan AST."""
         datasets = [DatasetRef(file_id=fid, alias=f"ds_{idx+1}") for idx, fid in enumerate(file_ids)]
-        entry_plan = self._entry_count_plan(question, file_ids, files_map)
-        if entry_plan:
-            return PlanValidator.validate_plan(entry_plan, files_map)
+        profiles = [files_map[fid].schema_profile or {} for fid in file_ids]
+        if settings.ENABLE_LEGACY_SHORTCUTS:
+            entry_plan = self._entry_count_plan(question, file_ids, files_map)
+            if entry_plan:
+                shortcut = PlanValidator.validate_plan(entry_plan, files_map)
+                if not find_gap(question, shortcut, profiles):
+                    return shortcut
 
         first_file = files_map[file_ids[0]]
         first_profile = first_file.schema_profile or {}
@@ -1536,32 +1161,18 @@ class AnalysisOrchestrator:
                 return PlanValidator.validate_plan(timeline_plan, files_map)
         available_cols = [c["name"] for c in first_profile.get("columns", [])]
         cols_lower = [c.lower() for c in available_cols]
-        is_dlp = any(c in cols_lower for c in ["destination", "policies", "source", "transaction size (kb)"])
+        q_lower = SemanticMapper.normalize_question(question)
 
-        if any(term in question.lower() for term in ("unique", "distinct", "alag")) and "employee" in question.lower():
-            employee_col = next((c for c in available_cols if c.lower() in {"employee id", "employee_id", "employeeid", "employee name", "employee_name"}), None)
-            if employee_col:
-                plan = AnalysisPlan(
-                    intent="scalar_count", result_shape="scalar_metric", requested_concepts=["unique_employees"],
-                    question=question, datasets=datasets,
-                    aggregations=[AggregateOperation(function="count_distinct", column=employee_col, alias="unique_employees")],
-                )
-                return PlanValidator.validate_plan(plan, files_map)
-
-        if "credit" in question.lower() and any(term in question.lower() for term in ("total", "sum", "amount", "kitna")) and not any(term in question.lower() for term in ("count", "kitne", "kitni")) and "credit" in cols_lower:
-            record_type_col = next((c for c in available_cols if c.lower() == "record type"), None)
-            plan = AnalysisPlan(
-                intent="scalar_metric", result_shape="scalar_metric", requested_concepts=["total_credit"],
-                question=question, datasets=datasets,
-                filters=[Condition(column=record_type_col, operator="equals", value="Finance Transaction")] if record_type_col else [],
-                aggregations=[AggregateOperation(function="sum", column=available_cols[cols_lower.index("credit")], alias="total_credit")],
-            )
-            return PlanValidator.validate_plan(plan, files_map)
-
-        if is_dlp:
-            dlp_plan = self._plan_fallback(question, file_ids, files_map, intent)
-            if dlp_plan:
-                return PlanValidator.validate_plan(dlp_plan, files_map)
+        if settings.ENABLE_LEGACY_SHORTCUTS:
+            for candidate in (
+                legacy_shortcuts.unique_employee_plan(question, datasets, available_cols, q_lower),
+                legacy_shortcuts.finance_credit_plan(question, datasets, available_cols, cols_lower, q_lower),
+                legacy_shortcuts.dlp_shortcut_plan(question, datasets, available_cols, cols_lower, q_lower, intent),
+            ):
+                if candidate:
+                    shortcut = PlanValidator.validate_plan(candidate, files_map)
+                    if not find_gap(question, shortcut, profiles):
+                        return shortcut
 
         is_mixed = bool(first_profile.get("is_mixed", False))
 
