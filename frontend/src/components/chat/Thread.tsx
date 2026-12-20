@@ -275,6 +275,7 @@ export function Thread({ chatId }: { chatId: string }) {
                   <Answer
                     message={message}
                     busy={busy}
+                    askedText={asked?.content}
                     onAskAgain={asked ? () => void askAgain(asked) : undefined}
                     onReaskVerbatim={asked ? () => void askAgain(asked, true) : undefined}
                   />

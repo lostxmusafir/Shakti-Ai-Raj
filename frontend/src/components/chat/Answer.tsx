@@ -274,9 +274,11 @@ export function Answer({
   message,
   onAskAgain,
   onReaskVerbatim,
+  askedText,
   busy,
 }: {
   message: ChatMessage;
+  askedText?: string;
   onAskAgain?: () => void;
   onReaskVerbatim?: () => void;
   busy: boolean;
@@ -348,7 +350,7 @@ export function Answer({
               } else {
                 savePin({
                   id: pinId,
-                  question: parsed.narrative?.slice(0, 120) || "Pinned analysis",
+                  question: (askedText || parsed.narrative?.replace(/\*+/g, "") || "Pinned analysis").slice(0, 140),
                   sql: sql ?? undefined,
                   fileIds: message.attachments ?? message.file_ids ?? [],
                 });
