@@ -69,3 +69,19 @@ def test_which_group_has_the_most_returns_the_winning_group():
         assert plan.group_by == ["Region"] and plan.limit == 1, question
         assert [a.function for a in plan.aggregations] == ["sum"]
     assert _plan("sabse kam sales kis region mein").intent == "bottom_n"
+
+
+def test_a_year_in_the_question_filters_the_date_column():
+    profile = {
+        "row_count": 100,
+        "columns": [
+            {"name": "Sales", "inferred_type": "float", "unique_count": 90, "sample_values": ["10.5"]},
+            {"name": "Order Date", "inferred_type": "date", "unique_count": 50, "sample_values": ["2024-01-05"]},
+        ],
+    }
+    interp = QuestionEngine(profile, ["f"]).analyze("sales 2024 mein")
+    plan = GenericPlanner.build_plan(interp, "sales 2024 mein", ["f"], profile)
+    assert [(c.operator, c.value) for c in plan.filters] == [
+        ("greater_than_or_equal", "2024-01-01"),
+        ("less_than", "2025-01-01"),
+    ]

@@ -1052,6 +1052,18 @@ class QuestionEngine:
     # ------------------------------------------------------------------
     # Loose structural fallback
     # ------------------------------------------------------------------
+    def _year_filters(self, text: str) -> List[Condition]:
+        """"sales 2024 mein": rows dated in that calendar year, when the file has one date column."""
+        year = re.search(r"\b(19\d{2}|20\d{2})\b", text)
+        times = self.schema.times
+        if not year or len(times) != 1:
+            return []
+        value = int(year.group(1))
+        return [
+            Condition(column=times[0].name, operator="greater_than_or_equal", value=f"{value}-01-01"),
+            Condition(column=times[0].name, operator="less_than", value=f"{value + 1}-01-01"),
+        ]
+
     def _rule_loose(self, interp, text, tokens) -> Optional[Interpretation]:
         measure, mscore = self.schema.find_column(text, roles=("measure",))
         dims = [c for c in self.schema.dimensions
@@ -1080,6 +1092,7 @@ class QuestionEngine:
             interp.confidence -= 0.15
             if filter_col is not None:
                 interp.filters = [condition]
+            interp.filters = interp.filters + self._year_filters(text)
             return interp
 
         if dims and (tokens & (RANK_DESC | RANK_ASC)):
