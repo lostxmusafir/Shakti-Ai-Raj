@@ -557,6 +557,8 @@ class SemanticMapper:
             return bool(
                 re.search(rf"\b(?:by|per|each|every)\s+(?:the\s+)?(?:{dim_alt})\b", q_norm)
                 or re.search(rf"\bhar\s+(?:ek\s+)?(?:{dim_alt})\b", q_norm)
+                # "which banks are there", "kaun kaun se bank hain": a list of the values
+                or re.search(rf"\b(?:kaun\s+(?:kaun\s+)?(?:se|si)|kaunse|kaunsi|which|list of|sabhi|saare)\s+(?:the\s+)?(?:{dim_alt})\b", q_norm)
                 or re.search(r"\b(?:ke\s+)?hisaab\s+se\b", q_norm)
                 or re.search(r"\b(?:ke\s+)?hisab\s+se\b", q_norm)
             )
@@ -728,8 +730,12 @@ class SemanticMapper:
         # -------------------------------------------------------------
         # 5. Resolve Sender / Entity
         # -------------------------------------------------------------
-        has_sender = any(k in q_lower for k in cls.KEYWORD_CONCEPTS["SENDER_ENTITY"]) and not (
-            is_explicit_count or active_filter
+        # Whole words only ("whole" is not "who"), and a column the question names beats the
+        # generic "who" mapping: "kaun se bank" asks about banks, not about customers.
+        has_sender = (
+            any(re.search(rf"\b{re.escape(k)}\b", q_lower) for k in cls.KEYWORD_CONCEPTS["SENDER_ENTITY"])
+            and not (is_explicit_count or active_filter)
+            and not matched_dim
         )
         if has_sender:
             for candidate in ["src", "source", "sender", "employee_id", "full_name", "employee", "customerid", "customer_id"]:
