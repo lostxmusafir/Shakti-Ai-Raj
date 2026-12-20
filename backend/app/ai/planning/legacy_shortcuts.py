@@ -4,7 +4,7 @@ These rules remain behind settings.ENABLE_LEGACY_SHORTCUTS while the generic
 AI planner + coverage/condition passes prove parity on synthetic fixtures.
 Every shortcut returned to _plan_with_ai is checked with find_gap(...) first.
 """
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from app.ai.planning.schemas import (
     AggregateOperation,

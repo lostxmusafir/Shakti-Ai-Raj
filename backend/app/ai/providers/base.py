@@ -1,4 +1,4 @@
-from typing import Protocol, List, Dict, Any, AsyncGenerator, TypeVar, Type, Optional
+from typing import Protocol, List, Dict, AsyncGenerator, TypeVar, Type, Optional
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)

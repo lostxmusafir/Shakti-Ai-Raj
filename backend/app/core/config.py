@@ -1,7 +1,7 @@
 import os
 from typing import List, Any, Annotated
 from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
-from pydantic import Field, field_validator
+from pydantic import field_validator
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(

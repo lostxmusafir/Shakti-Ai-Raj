@@ -1,7 +1,7 @@
 import asyncio
-from typing import List, Dict, Any, AsyncGenerator, TypeVar, Type, Optional
+from typing import List, Dict, AsyncGenerator, TypeVar, Type, Optional
 from pydantic import BaseModel
-from app.ai.planning.schemas import AnalysisPlan, DatasetRef, AggregateOperation, Condition
+from app.ai.planning.schemas import AnalysisPlan, DatasetRef, AggregateOperation
 
 T = TypeVar("T", bound=BaseModel)
 

@@ -1,4 +1,4 @@
-from typing import Dict, Any, List
+from typing import Dict
 from app.core.exceptions import PlanValidationError
 from app.ai.planning.schemas import AnalysisPlan
 from app.analysis.execution.sanitizer import SQLSanitizer

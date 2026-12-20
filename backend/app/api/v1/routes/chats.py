@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List
 from fastapi import APIRouter, Depends, BackgroundTasks
 from app.auth.dependencies import get_current_active_user
 from app.models.user import User

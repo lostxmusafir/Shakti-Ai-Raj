@@ -7,7 +7,6 @@ import shutil
 import logging
 import argparse
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Dict, Any, List, Optional
 import duckdb
 
@@ -18,7 +17,6 @@ BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "
 sys.path.insert(0, os.path.join(BASE_DIR, "backend"))
 
 from app.ai.learning.evaluation_service import evaluation_service
-from app.ai.learning.semantic_mapping import SemanticMapper
 
 CHECKPOINTS_ROOT = os.path.join(BASE_DIR, "data", "benchmark", "checkpoints")
 REPORTS_ROOT = os.path.join(BASE_DIR, "data", "benchmark", "reports")

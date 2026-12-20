@@ -5,7 +5,6 @@ from typing import AsyncGenerator, Dict, List, Optional, Type, TypeVar
 import httpx
 from pydantic import BaseModel
 
-from app.ai.providers.base import AIProvider
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)

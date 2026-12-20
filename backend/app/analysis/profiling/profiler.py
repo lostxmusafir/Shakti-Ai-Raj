@@ -3,9 +3,7 @@ import os
 import re
 import logging
 from typing import Dict, Any, List
-import duckdb
 import polars as pl
-import openpyxl
 from app.analysis.excel.workbook import ExcelWorkbookService, read_excel_dataframe
 from app.analysis.profiling.family_discovery import RowFamilyDiscovery
 

@@ -1,11 +1,10 @@
 import hashlib
 import json
-import os
 import re
 import zipfile
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from openpyxl import load_workbook
 

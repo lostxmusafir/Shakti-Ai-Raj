@@ -1,7 +1,7 @@
 import json
 import asyncio
 from typing import Any, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 from app.auth.dependencies import get_current_active_user

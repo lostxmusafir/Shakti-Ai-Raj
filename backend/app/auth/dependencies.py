@@ -1,6 +1,6 @@
 import secrets
 from typing import List, Optional
-from fastapi import Depends, Header, Request, HTTPException, status
+from fastapi import Depends, Header, Request
 from app.core.exceptions import UnauthorizedError, ForbiddenError
 from app.auth.security import decode_access_token
 from app.db.repository import BaseRepository

@@ -1,5 +1,4 @@
 import logging
-from typing import Optional
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedError, AppException
 from app.db.repository import BaseRepository

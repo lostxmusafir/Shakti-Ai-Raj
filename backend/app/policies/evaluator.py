@@ -1,6 +1,6 @@
-from typing import Dict, Any, List
+from typing import Dict, Any
 import polars as pl
-from app.models.policy import Policy, PolicyRule
+from app.models.policy import Policy
 
 class PolicyEvaluator:
     @staticmethod
