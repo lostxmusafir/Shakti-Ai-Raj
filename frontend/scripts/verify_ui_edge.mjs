@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Visual & DOM smoke verification for Universal Analyst frontend using headless Edge/Chrome.
+ * Visual & DOM smoke verification for Zydrakon AI frontend using headless Edge/Chrome.
  * Usage: node scripts/verify_ui_edge.mjs [--out <dir>] [--port 3199]
  */
 

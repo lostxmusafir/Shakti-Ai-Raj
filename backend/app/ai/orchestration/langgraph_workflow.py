@@ -49,7 +49,7 @@ class AnalystGraphState(TypedDict, total=False):
 
 class LangGraphAnalystWorkflow:
     """
-    Persistent LangGraph orchestration wrapper around Universal AI Analyst's
+    Persistent LangGraph orchestration wrapper around Zydrakon AI's
     existing deterministic services (IntentClassifier, SemanticMapper,
     AmbiguityDetector, Orchestrator planner, PlanValidator, DuckDBEngine, ResultVerifier).
     """

@@ -12,7 +12,7 @@ export default function HomePage() {
   }, [router]);
   return (
     <main className="grid min-h-dvh place-items-center">
-      <LeafLoader label="Opening Universal Analyst" />
+      <LeafLoader label="Opening Zydrakon AI" />
     </main>
   );
 }

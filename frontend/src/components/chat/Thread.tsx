@@ -131,7 +131,7 @@ export function Thread({ chatId }: { chatId: string }) {
   }, [messages, run, notice, loading, answered]);
 
   useEffect(() => {
-    document.title = `${title} | Universal Analyst`;
+    document.title = `${title} | Zydrakon AI`;
   }, [title]);
 
   useEffect(() => {

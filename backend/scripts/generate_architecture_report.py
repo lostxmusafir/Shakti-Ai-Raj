@@ -93,14 +93,14 @@ class Diagram(Flowable):
 
 class Report(BaseDocTemplate):
     def __init__(self, filename, st):
-        super().__init__(filename, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=18*mm, bottomMargin=17*mm, title="Universal AI Analyst Complete System Architecture", author="OpenAI Codex")
+        super().__init__(filename, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=18*mm, bottomMargin=17*mm, title="Zydrakon AI Complete System Architecture", author="OpenAI Codex")
         frame=Frame(self.leftMargin, self.bottomMargin, self.width, self.height, id="normal")
         self.addPageTemplates([PageTemplate(id="main", frames=frame, onPage=self._page)])
     def _page(self, canvas, doc):
         canvas.saveState(); w,h=A4
         canvas.setStrokeColor(colors.HexColor("#d7deea")); canvas.line(18*mm, 12*mm, w-18*mm, 12*mm)
         canvas.setFont("Helvetica", 7.5); canvas.setFillColor(MUTED)
-        canvas.drawString(18*mm, 7*mm, "Universal AI Analyst · evidence-backed architecture")
+        canvas.drawString(18*mm, 7*mm, "Zydrakon AI · evidence-backed architecture")
         canvas.drawRightString(w-18*mm, 7*mm, f"Page {doc.page}")
         canvas.restoreState()
 
@@ -116,10 +116,10 @@ def table(data, st, widths=None):
 def build():
     st=styles(); OUT.parent.mkdir(parents=True, exist_ok=True)
     doc=Report(str(OUT), st); story=[]
-    story += [Spacer(1, 30*mm), Paragraph("Universal AI Analyst", st["CoverTitle"]), Paragraph("Complete System Architecture, System Flow & Hardware / Runtime Boundaries", st["CoverSub"]), Spacer(1, 8*mm), Paragraph("Evidence date: 24 November 2026", st["CoverSub"]), Paragraph("Repository: C:\\Users\\DREAM\\Desktop\\AI", st["CoverSub"]), Spacer(1, 70*mm), Paragraph("Prepared as a source-grounded architecture record. Secrets and private records are intentionally omitted.", st["CoverSub"]), PageBreak()]
+    story += [Spacer(1, 30*mm), Paragraph("Zydrakon AI", st["CoverTitle"]), Paragraph("Complete System Architecture, System Flow & Hardware / Runtime Boundaries", st["CoverSub"]), Spacer(1, 8*mm), Paragraph("Evidence date: 24 November 2026", st["CoverSub"]), Paragraph("Repository: C:\\Users\\DREAM\\Desktop\\AI", st["CoverSub"]), Spacer(1, 70*mm), Paragraph("Prepared as a source-grounded architecture record. Secrets and private records are intentionally omitted.", st["CoverSub"]), PageBreak()]
     story += [Paragraph("Contents and evidence posture", st["H1x"]), P("This report records the current repository architecture and the evidence collected from local tests, manifests, source inspection, and benchmark reports. It does not convert configuration into a claim of production readiness.", st), table([["Section","Coverage"],["1–3","Summary, status legend, repository topology"],["4–5","Request flow and AI intelligence"],["6–8","Datasets, storage, security"],["9–12","Hardware, operations, verification, risks"],["Diagrams","12 component and flow diagrams"],["Glossary","Terms used in the architecture" ]], st, [45*mm, 120*mm]), Spacer(1,8*mm), Paragraph("Evidence labels", st["H2x"]), table([["Label","Interpretation"],["VERIFIED IMPLEMENTATION","Confirmed by source and/or successful local verification."],["CONFIGURED BUT NOT LIVE-VERIFIED","Present in configuration or code; external live dependency not confirmed."],["MOCK / TEST-ONLY","Offline, synthetic, deterministic, or test behavior."],["PLANNED / NOT IMPLEMENTED","Target language without a working implementation found."],["UNKNOWN / NOT CONFIRMED","No reliable evidence available." ]], st, [55*mm,110*mm]), PageBreak()]
     sections=[
-        ("1. Executive summary", ["Universal AI Analyst is a Next.js frontend backed by a FastAPI service. The backend exposes health, authentication, chat, file, analysis, and policy routes below /api/v1.", "Data analysis is designed around deterministic execution, while the AI layer provides intent interpretation, semantic mapping, retrieval, insight synthesis, and policy-aware orchestration.", "The verified local path uses the in-memory MongoDB adapter. Live MongoDB Atlas, live Mistral inference, production deployment, and a full vector-search lifecycle were not live-verified in this audit."]),
+        ("1. Executive summary", ["Zydrakon AI is a Next.js frontend backed by a FastAPI service. The backend exposes health, authentication, chat, file, analysis, and policy routes below /api/v1.", "Data analysis is designed around deterministic execution, while the AI layer provides intent interpretation, semantic mapping, retrieval, insight synthesis, and policy-aware orchestration.", "The verified local path uses the in-memory MongoDB adapter. Live MongoDB Atlas, live Mistral inference, production deployment, and a full vector-search lifecycle were not live-verified in this audit."]),
         ("2. Architecture at a glance", ["Browser (Next.js) → FastAPI /api/v1 → policy checks → AI orchestration → DuckDB/Polars deterministic analysis → verified result and explanation.", "The editable diagram sources are stored in docs/architecture/. The PDF diagrams are rendered as vector-like report pages from the same documented topology."]),
         ("3. Repository and runtime topology", ["Frontend pages cover the landing experience, chat, chat detail, files, login, and policies. Backend routers cover health, auth, chats, files, analysis, and policies.", "The frontend production build and ESLint pass. The backend suite has 60 passing tests. Error responses include a request ID and normalized error fields."]),
         ("4. End-to-end request flow", ["A user authenticates, uploads or selects a file, and sends a chat or analysis request. FastAPI validates it, applies policy context, and selects orchestration.", "The orchestrator maps language to schema and metrics, deterministic code executes the calculation, verification checks the result, and synthesis returns the explanation."]),

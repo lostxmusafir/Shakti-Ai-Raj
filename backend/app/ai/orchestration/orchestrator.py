@@ -14,7 +14,7 @@ from app.models.file import StoredFile
 from app.models.message import ChatMessage
 from app.storage.local import storage_service
 from app.ai.orchestration.context import AIContext
-from app.ai.orchestration import followup
+from app.ai.orchestration import followup, identity
 from app.ai.orchestration.grounding import figures_from_rows, keep_grounded
 from app.ai.orchestration.wording import has_wrong_script, remove_unstated_currency, tidy_bold
 from app.ai.planning.conditions import add_stated_conditions, list_rows_plan
@@ -445,6 +445,10 @@ class AnalysisOrchestrator:
             await self._emit_event(analysis_id, "analysis.status", {"status": AnalysisState.UNDERSTANDING.value})
             await self._step(analysis_id, "understand", "Reading your question")
 
+            if identity.asks_who_you_are(question):
+                await self._finish_step(analysis_id, "Introducing myself")
+                await self._emit_event(analysis_id, "assistant.delta", {"delta": identity.reply(question)})
+                return await self._finalize_success(analysis_id, ctx, question, identity.reply(question))
             question, restated = await self._standalone_question(question, ctx, file_ids)
             intent = IntentClassifier.classify(question, file_ids)
             await self.analysis_repo.update(analysis_id, {"intent": intent})
@@ -529,7 +533,8 @@ class AnalysisOrchestrator:
             {
                 "role": "system",
                 "content": (
-                    "You are Universal AI Analyst, a helpful, sharp, ChatGPT-grade AI assistant.\n"
+                    f"{identity.STATEMENT}\n"
+                    "You are a helpful, sharp, ChatGPT-grade AI assistant.\n"
                     "Your main job in this app is answering questions about the CSV and Excel files people upload. "
                     "Reply to a greeting in one or two short sentences and offer to look into their data.\n"
                     "Answer clearly, accurately, and concisely using well-structured markdown "
@@ -1617,7 +1622,7 @@ class AnalysisOrchestrator:
             {
                 "role": "system",
                 "content": (
-                    "You are Universal AI Analyst's query planning engine.\n"
+                    f"You are the query planning engine of {identity.NAME}.\n"
                     "Translate the user's question into an AnalysisPlan JSON adhering strictly to the JSON schema.\n\n"
                     "RULES:\n"
                     "1. Match concepts to exact column names, supporting multi-lingual, Hindi, and Hinglish queries:\n"
@@ -2207,7 +2212,8 @@ class AnalysisOrchestrator:
             {
                 "role": "system",
                 "content": (
-                    "You are Universal AI Analyst, a ChatGPT-grade data analyst.\n"
+                    f"{identity.STATEMENT}\n"
+                    "You are a ChatGPT-grade data analyst.\n"
                     "The analytical query was executed deterministically via DuckDB and verified.\n"
                     "Answer the user's question directly, clearly, and naturally based strictly on the verified query results.\n"
                     "RULES:\n"
