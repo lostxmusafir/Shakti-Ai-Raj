@@ -874,7 +874,8 @@ class QuestionEngine:
     def _rule_group_count(self, interp, text, tokens) -> Optional[Interpretation]:
         match = (re.search(r"how many records are there per (.+?)$", text)
                  or re.search(r"(.+?) wise (?:record )?count", text)
-                 or re.search(r"(.+?) wise count dikhao", text))
+                 or re.search(r"(.+?) wise count dikhao", text)
+                 or re.search(r"\b(?:count|number) of \w+(?: \w+)? (?:by|per|for each|in each) (.+?)$", text))
         if not match:
             return None
         group = self._resolve_dimension(match.group(1))
@@ -1060,7 +1061,8 @@ class QuestionEngine:
             interp.group_by = [group.name]
             interp.aggregations = [("count", None, None, "metric")]
             interp.sort = [("metric", bool(tokens & RANK_ASC) and not tokens & RANK_DESC)]
-            interp.limit = 10
+            asked = re.search(r"\b(?:top|bottom)\s+(\d{1,3})\b", text)
+            interp.limit = int(asked.group(1)) if asked else 10
             interp.intent = "grouped_count"
             interp.confidence -= 0.2
             return interp

@@ -52,3 +52,12 @@ def test_average_per_group_is_grouped():
 def test_plain_average_stays_a_single_number():
     plan = _plan("average sales")
     assert not plan.group_by and [a.function for a in plan.aggregations] == ["avg"]
+
+
+def test_count_of_rows_by_group_is_grouped():
+    plan = _plan("count of orders by region")
+    assert plan.group_by == ["Region"] and [a.function for a in plan.aggregations] == ["count"]
+
+
+def test_bottom_n_without_a_measure_honours_n():
+    assert _plan("bottom 3 region").limit == 3
