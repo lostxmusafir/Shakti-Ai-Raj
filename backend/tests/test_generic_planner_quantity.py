@@ -61,3 +61,11 @@ def test_count_of_rows_by_group_is_grouped():
 
 def test_bottom_n_without_a_measure_honours_n():
     assert _plan("bottom 3 region").limit == 3
+
+
+def test_which_group_has_the_most_returns_the_winning_group():
+    for question in ("sabse zyada sales kis region mein", "which region has the highest sales"):
+        plan = _plan(question)
+        assert plan.group_by == ["Region"] and plan.limit == 1, question
+        assert [a.function for a in plan.aggregations] == ["sum"]
+    assert _plan("sabse kam sales kis region mein").intent == "bottom_n"

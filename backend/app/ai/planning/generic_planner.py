@@ -314,6 +314,7 @@ class QuestionEngine:
             self._rule_overall_percentage,
             self._rule_conditional_average,
             self._rule_conditional_count,
+            self._rule_best_group_by_measure,
             self._rule_top_by_measure,
             self._rule_group_sum,
             self._rule_group_count,
@@ -821,6 +822,28 @@ class QuestionEngine:
         interp.intent = "conditional_count"
         interp.filters = [condition]
         interp.aggregations = [("count", None, None, "n")]
+        interp.limit = 1
+        return interp
+
+    def _rule_best_group_by_measure(self, interp, text, tokens) -> Optional[Interpretation]:
+        """"sabse zyada sales kis region mein", "which region has the highest sales": the one winning group."""
+        match = (re.search(r"sabse (zyada|jyada|kam) (.+?) kis (.+?)(?: me| mein| ka| ki| se)?$", text)
+                 or re.search(r"which (.+?) (?:has|have|had) the (highest|lowest|most|least) (.+?)$", text))
+        if not match:
+            return None
+        if match.re.pattern.startswith("sabse"):
+            order, measure_phrase, group_phrase = match.group(1), match.group(2), match.group(3)
+        else:
+            group_phrase, order, measure_phrase = match.group(1), match.group(2), match.group(3)
+        group = self._resolve_dimension(group_phrase)
+        measure = self._resolve_measure(measure_phrase, interp=interp)
+        if group is None or measure is None:
+            return None
+        ascending = order in {"kam", "lowest", "least"}
+        interp.intent = "bottom_n" if ascending else "top_n"
+        interp.group_by = [group.name]
+        interp.aggregations = [("sum", measure.name, None, "metric")]
+        interp.sort = [("metric", ascending)]
         interp.limit = 1
         return interp
 
