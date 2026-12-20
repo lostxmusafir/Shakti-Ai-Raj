@@ -4,7 +4,7 @@ import hashlib
 from typing import Dict, Any, List
 import duckdb
 from app.core.exceptions import ExecutionError
-from app.ai.planning.schemas import AnalysisPlan
+from app.ai.planning.schemas import AnalysisPlan, DatasetRef
 from app.analysis.execution.compiler import QueryCompiler
 from app.analysis.execution.compiler import escape_identifier
 from app.analysis.execution.sanitizer import SQLSanitizer
@@ -20,65 +20,59 @@ class DuckDBEngine:
         return val
 
     @staticmethod
-    def execute(
-        plan: AnalysisPlan,
+    def connect(
+        datasets: List[DatasetRef],
         files_map: Dict[str, StoredFile],
-        file_paths_map: Dict[str, str]
-    ) -> Dict[str, Any]:
-        start_time = time.time()
-        
-        # 1. Obtain SQL & parameters
-        if plan.sql_query:
-            sql = plan.sql_query.strip().rstrip(";")
-            params: List[Any] = []
-        else:
-            sql, params = QueryCompiler.compile(plan)
+        file_paths_map: Dict[str, str],
+        row_numbers: str = "",
+    ) -> duckdb.DuckDBPyConnection:
+        """An isolated in-memory database holding only these datasets.
 
-        # 2. Validate SQL against injection, DDL/DML, and unauthorized table access
-        allowed_aliases = [ds.alias for ds in plan.datasets] + ["v", "v0", "incidents", "dataset"]
-        SQLSanitizer.validate_sql(sql, allowed_aliases)
-
-        query_hash = hashlib.sha256(f"{sql}_{params}".encode()).hexdigest()
-
-        # 3. Spin up isolated in-memory DuckDB connection
+        `row_numbers` names a column to add with each row's position in its file.
+        """
         con = duckdb.connect(database=":memory:")
         con.execute("SET memory_limit = '512MB'")
         con.execute("SET threads = 4")
 
         try:
-            # 4. Register each authorized dataset as a temporary view/table
-            for ds in plan.datasets:
+            # Register each authorized dataset as a temporary view/table
+            for ds in datasets:
                 file_path = file_paths_map[ds.file_id]
-                alias = ds.alias
+                alias = f"__file_{ds.alias}" if row_numbers else ds.alias
                 ext = os.path.splitext(file_path)[1].lower()
                 
                 if ext == ".csv":
-                    # Register CSV into in-memory table via parameterized read
+                    # Register CSV into in-memory table via parameterized read before locking external access
                     con.execute(f'CREATE TABLE "{alias}" AS SELECT * FROM read_csv_auto(?)', [file_path])
                 elif ext == ".parquet":
                     # Register Parquet into in-memory table via native DuckDB columnar scan
                     con.execute(f'CREATE TABLE "{alias}" AS SELECT * FROM read_parquet(?)', [file_path])
                 elif ext in [".xlsx", ".xls"]:
                     # Read Excel into Polars/Arrow and register in DuckDB
-                    import polars as pl
+                    from app.analysis.excel.workbook import read_excel_dataframe
                     stored_file = files_map[ds.file_id]
                     profile = stored_file.schema_profile or {}
                     primary_sheet = profile.get("sheets", ["Sheet1"])[0] if profile.get("sheets") else "Sheet1"
-                    try:
-                        df = pl.read_excel(file_path, sheet_name=primary_sheet)
-                    except Exception:
-                        import pandas as pd
-                        pdf = pd.read_excel(file_path, sheet_name=primary_sheet)
-                        df = pl.from_pandas(pdf)
+                    df = read_excel_dataframe(file_path, sheet_name=primary_sheet)
                     
                     arrow_table = df.to_arrow()
-                    con.register(alias, arrow_table)
+                    if row_numbers:
+                        con.register("__sheet", arrow_table)
+                        con.execute(f'CREATE TABLE "{alias}" AS SELECT * FROM "__sheet"')
+                        con.unregister("__sheet")
+                    else:
+                        con.register(alias, arrow_table)
                 else:
                     raise ExecutionError(f"Unsupported file format for engine: {ext}")
 
+                if row_numbers:
+                    con.execute(
+                        f'CREATE VIEW "{ds.alias}" AS SELECT rowid + 1 AS "{row_numbers}", * FROM "{alias}"'
+                    )
+
             # Register standard helper views v0 and v for DLP/security incident queries
-            if plan.datasets:
-                primary_alias = plan.datasets[0].alias
+            if datasets:
+                primary_alias = datasets[0].alias
                 col_info = con.execute(f'PRAGMA table_info("{primary_alias}")').fetchall()
                 col_names_lower = {c[1].lower() for c in col_info}
                 
@@ -130,10 +124,39 @@ class DuckDBEngine:
                 else:
                     con.execute(f'CREATE VIEW v AS SELECT * FROM "{primary_alias}"')
 
-            # 5. Lock down DuckDB: disable all external file and network access
+            # Lock down DuckDB: disable all external file and network access
             con.execute("SET enable_external_access = false")
+            return con
+        except Exception as e:
+            con.close()
+            raise ExecutionError(f"The data could not be loaded: {e}")
 
-            # 6. Execute query with parameterized inputs
+    @staticmethod
+    def execute(
+        plan: AnalysisPlan,
+        files_map: Dict[str, StoredFile],
+        file_paths_map: Dict[str, str]
+    ) -> Dict[str, Any]:
+        start_time = time.time()
+        
+        # 1. Obtain SQL & parameters
+        if plan.sql_query:
+            sql = plan.sql_query.strip().rstrip(";")
+            params: List[Any] = []
+        else:
+            sql, params = QueryCompiler.compile(plan)
+
+        # 2. Validate SQL against injection, DDL/DML, and unauthorized table access
+        allowed_aliases = [ds.alias for ds in plan.datasets] + ["v", "v0", "incidents", "dataset"]
+        SQLSanitizer.validate_sql(sql, allowed_aliases)
+
+        query_hash = hashlib.sha256(f"{sql}_{params}".encode()).hexdigest()
+
+        # 3. Load the authorized datasets into an isolated database
+        con = DuckDBEngine.connect(plan.datasets, files_map, file_paths_map)
+
+        try:
+            # 4. Execute query with parameterized inputs
             result_cursor = con.execute(sql, params)
             column_names = [desc[0] for desc in result_cursor.description]
             raw_rows = result_cursor.fetchall()

@@ -130,6 +130,27 @@ async def test_stream_mock():
             collected.append(delta)
         assert "".join(collected) == "Data analysis completed"
 
+
+@pytest.mark.asyncio
+async def test_failover_on_remote_protocol_error():
+    provider = MistralAIProvider(api_keys=SAMPLE_KEYS)
+    attempts = 0
+
+    def mock_post(url, json=None, headers=None, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        req = httpx.Request("POST", url)
+        return httpx.Response(200, request=req, json={
+            "choices": [{"message": {"content": "Recovered after disconnect"}}]
+        })
+
+    with patch("httpx.AsyncClient.post", side_effect=mock_post):
+        out = await provider.generate([{"role": "user", "content": "hi"}])
+        assert out == "Recovered after disconnect"
+        assert attempts == 2
+
 @pytest.mark.asyncio
 async def test_live_mistral_health_check_and_generation():
     """Optional live test; credentials and opt-in flag are required."""

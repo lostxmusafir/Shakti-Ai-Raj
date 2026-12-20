@@ -1,0 +1,46 @@
+/*
+ * A quiet neutral workspace, so the only strong colour is leaf green: actions,
+ * finished work and charts. Amber marks what needs the person, red what went wrong.
+ * Values are RGB triplets so Tailwind can apply opacity.
+ */
+:root {
+  --paper: 246 246 244;
+  --sheet: 255 255 255;
+  --band: 239 238 234;
+  --rule: 222 220 215;
+  --ink: 13 12 12;
+  --soft: 84 82 82;
+  --faint: 110 108 105;
+  --brand: 11 93 59;
+  --brand-ink: 255 255 255;
+  --chart: 18 122 80;
+  --live: 245 184 61;
+  --live-ink: 122 76 0;
+  --alert: 178 42 32;
+  --leaf: 46 154 98;
+  --leaf-shade: 18 112 70;
+  --leaf-stem: 18 92 58;
+  --leaf-vein: 214 240 222;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: 24 24 22;
+  --sheet: 32 32 30;
+  --band: 45 45 42;
+  --rule: 62 61 57;
+  --ink: 240 239 235;
+  --soft: 188 186 180;
+  --faint: 156 154 148;
+  --brand: 116 211 163;
+  --brand-ink: 8 31 21;
+  --chart: 72 176 126;
+  --live: 245 190 78;
+  --live-ink: 247 204 116;
+  --alert: 255 141 125;
+  --leaf: 116 211 163;
+  --leaf-shade: 62 164 113;
+  --leaf-stem: 92 186 138;
+  --leaf-vein: 18 66 43;
+  color-scheme: dark;
+}

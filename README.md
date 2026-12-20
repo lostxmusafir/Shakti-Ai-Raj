@@ -31,8 +31,16 @@ An enterprise-grade, policy-aware internal AI Data Analyst with a deterministic 
    - Logs every critical security and analytical event to MongoDB Atlas `audit_events`.
    - Records provenance metadata: source files, sheet names, row indices, execution latency, and SHA-256 query/result hashes.
 
-7. **Real-Time Streaming**:
-   - Server-Sent Events (SSE) stream backend status transitions (`Understanding` → `Planning` → `Executing DuckDB` → `Verifying` → `Completed`) directly to the chat interface.
+7. **Live Working Sheet**:
+   - While an answer is being worked out, the chat lists each real step (reading the question, opening the data, planning, running the query, checking, writing) with its detail and time taken.
+   - Steps arrive over authenticated Server-Sent Events. Refreshing the page rejoins a run in progress, and Stop really stops it.
+
+8. **Checked Answers**:
+   - A result is marked "Checked" only when the query ran cleanly and covers every column the question names.
+   - Each answer carries its chart, rows, SQL, checks and source file, and can be downloaded as CSV.
+
+9. **Workspace**:
+   - Search (Ctrl K), rename and delete chats, drag-and-drop upload, column details, policy checks on any file, follow-up suggestions, feedback, chat export, light and dark themes, and a mobile layout.
 
 ---
 
@@ -55,11 +63,11 @@ SHAKTI-AI/
 │   │   └── audit/       # Security & analytical audit logging
 │   └── tests/           # Comprehensive Pytest test suite
 │
-├── frontend/            # Next.js 15, TypeScript, Tailwind CSS
+├── frontend/            # Next.js 16, TypeScript, Tailwind CSS
 │   ├── src/
-│   │   ├── app/         # App router (login, chat, files, policies)
-│   │   ├── components/  # Chat, Results, Tables, Status, Sidebar
-│   │   └── lib/         # API client & types
+│   │   ├── app/         # App router (login, chat, files, policies, account)
+│   │   ├── components/  # Chat, working sheet, charts, tables, navigation
+│   │   └── lib/         # API client, live stream, charts, formatting
 │
 ├── data/
 │   ├── samples/             # Sample datasets (incidents.csv, email_logs.csv, departments.csv)
@@ -99,10 +107,12 @@ npm run dev
 ```
 Access the application at `http://localhost:3000`
 
-### 3. Default Demo Credentials
-- **Email**: `admin@company.internal`
-- **Password**: `AdminSecret123!`
-- **Role**: `super_admin`
+### 3. First Accounts
+Set these in `backend/.env` before the first start:
+- `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` create the first `super_admin`.
+- `SEED_TECH_ADMIN_EMAIL` and `SEED_TECH_ADMIN_PASSWORD` (12 characters or more) create the first `tech_admin`, the only role that can change roles and units. Do this under **Account and settings > People**.
+
+Everyone who registers starts as an `employee` in `default_unit`.
 
 ---
 
@@ -110,9 +120,11 @@ Access the application at `http://localhost:3000`
 
 ### Backend Test Suite
 ```bash
-python -m pytest backend/tests -v
+backend/.venv/Scripts/python.exe -m pytest backend/tests -v
 ```
-All 13 automated unit, integration, and end-to-end tests verify:
+Run it from the repository root. `test_accuracy_30.py` and `test_golden_evaluation.py` also need `pandas`, which is not in `requirements.txt`.
+
+The unit, integration, and end-to-end tests verify:
 - Authentication, JWT, and password hashing
 - Storage security and path sanitization
 - CSV/Excel schema profiling
@@ -121,3 +133,14 @@ All 13 automated unit, integration, and end-to-end tests verify:
 - Multi-file joins
 - Policy evaluation & row violation evidence
 - Full end-to-end analyst pipeline
+- Live progress, stopping, and who may open whose runs and files
+- Answers that cover every column the question names
+
+### Frontend Checks
+```bash
+cd frontend
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```

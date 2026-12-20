@@ -116,6 +116,16 @@ class MockAsyncCollection:
             deleted_count = deleted
         return DeleteResult()
 
+    async def delete_many(self, query: Dict[str, Any]):
+        matches = await self.find(query).to_list()
+        for doc in matches:
+            self.docs.pop(doc["_id"], None)
+        if matches:
+            self._changed()
+        class DeleteResult:
+            deleted_count = len(matches)
+        return DeleteResult()
+
     async def count_documents(self, query: Optional[Dict[str, Any]] = None) -> int:
         cursor = self.find(query)
         res = await cursor.to_list()

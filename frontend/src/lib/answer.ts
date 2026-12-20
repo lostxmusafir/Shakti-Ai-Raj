@@ -4,7 +4,7 @@
  * state. Rendering must never make an unverified answer look authoritative.
  */
 
-import { formatNumber, formatValue, humanizeColumn, isNumericValue, toNumber } from "@/lib/format";
+import { formatNumber, formatValue, humanizeColumn, isNumericValue, toNumber } from "./format.ts";
 
 export type Row = Record<string, unknown>;
 
@@ -61,7 +61,7 @@ export interface ParsedAnswer {
 }
 
 const EXECUTION_LINE =
-  /^(?:\p{Extended_Pictographic}\s*)?\*\*(?:Verified DuckDB Execution|DuckDB Execution \(verification failed\)|Verified read-only Excel execution)\*\*/iu;
+  /^(?:\p{Extended_Pictographic}\s*)?\*\*(?:Verified DuckDB Execution|DuckDB Execution \(verification failed\)|Verified read-only Excel execution|Verified DuckDB timeline audit)\*\*/iu;
 const VERIFICATION_LINE = /^Verification Status:\s*/i;
 const RAW_SUMMARY = /^Analysis results \((\d+)\s+records?\):/i;
 
@@ -81,7 +81,7 @@ export function parseAnswer(content: string): ParsedAnswer {
     if (EXECUTION_LINE.test(line.trim())) {
       const duration = line.match(/([\d.]+)\s*ms/i);
       if (duration) executionMs = Number(duration[1]);
-      const rows = line.match(/([\d,]+)\s*records?\s+analyzed/i);
+      const rows = line.match(/([\d,]+)\s*(?:records?|source rows)\s*(?:analyzed|audited)?/i);
       if (rows) rowsAnalyzed = Number(rows[1].replace(/,/g, ""));
       continue;
     }
@@ -100,14 +100,24 @@ export function parseAnswer(content: string): ParsedAnswer {
   return { narrative, isRawSummary, executionMs, rowsAnalyzed };
 }
 
-function isIdentifierColumn(key: string): boolean {
-  return /(^|_)(id|uuid|key|hash|code)$/i.test(key) && !/incident|policy|zip/i.test(key);
-}
-
 /**
  * Decide how the result should be presented. A single value is never a table.
  */
 export function buildResultView(result?: AnswerResult | null): ResultView {
+  if (Array.isArray(result?.violations) && result.violations.length) {
+    const rows = (result.violations as Row[]).map((item) => ({
+      source_row: item.source_row,
+      field: item.offending_field,
+      value: item.offending_value,
+      severity: item.severity,
+      rule: item.description,
+    }));
+    return {
+      kind: "table",
+      columns: ["source_row", "field", "value", "severity", "rule"].map((key) => ({ key, label: humanizeColumn(key) })),
+      rows,
+    };
+  }
   const columns = Array.isArray(result?.columns) ? result!.columns.filter(Boolean) : [];
   const rows = Array.isArray(result?.rows) ? result!.rows : [];
   if (!columns.length || !rows.length) return { kind: "empty" };
@@ -120,7 +130,7 @@ export function buildResultView(result?: AnswerResult | null): ResultView {
     // One measure with one descriptive dimension: a labelled metric, not a table.
     if (numericKeys.length === 1 && textKeys.length === 1) {
       const key = numericKeys[0];
-      const value = formatValue(row[key]);
+      const value = formatValue(row[key], key);
       return {
         kind: "scalar",
         label: humanizeColumn(key),
@@ -134,7 +144,7 @@ export function buildResultView(result?: AnswerResult | null): ResultView {
     // One measure only.
     if (numericKeys.length === 1 && textKeys.length === 0) {
       const key = numericKeys[0];
-      const value = formatValue(row[key]);
+      const value = formatValue(row[key], key);
       return { kind: "scalar", label: humanizeColumn(key), value: value.text, numeric: value.numeric, empty: value.empty };
     }
 
@@ -146,7 +156,7 @@ export function buildResultView(result?: AnswerResult | null): ResultView {
       return {
         kind: "metrics",
         items: numericKeys.map((key) => {
-          const value = formatValue(row[key]);
+          const value = formatValue(row[key], key);
           return { label: humanizeColumn(key), value: value.text, numeric: value.numeric, empty: value.empty };
         }),
         context,
@@ -154,11 +164,9 @@ export function buildResultView(result?: AnswerResult | null): ResultView {
     }
   }
 
-  const displayColumns = columns.filter((column) => !isIdentifierColumn(column) || columns.length <= 2);
-  const selected = displayColumns.length ? displayColumns : columns;
   return {
     kind: "table",
-    columns: selected.map((key) => ({ key, label: humanizeColumn(key) })),
+    columns: columns.map((key) => ({ key, label: humanizeColumn(key) })),
     rows,
   };
 }
@@ -169,7 +177,7 @@ export function describeResult(view: ResultView, fallbackRows?: number): string 
     return `**${view.value}** ${view.label.toLowerCase()}${view.context ? ` (${view.context})` : ""}.`;
   }
   if (view.kind === "metrics") {
-    return view.items.map((item) => `**${item.label}:** ${item.value}`).join(" · ") + ".";
+    return view.items.map((item) => `**${item.label}:** ${item.value}`).join(", ") + ".";
   }
   if (view.kind === "table") {
     const count = view.rows.length;
@@ -267,15 +275,39 @@ export function resultIsEmpty(result?: AnswerResult | null): boolean {
   return !result?.rows?.length;
 }
 
-/** Numeric cells are right-aligned; keep the raw value for the table body. */
-export function cellValue(value: unknown): { text: string; numeric: boolean; empty: boolean } {
-  if (typeof value === "number" || isNumericValue(value)) {
-    const formatted = formatValue(value);
-    return { text: formatted.text, numeric: true, empty: formatted.empty };
-  }
-  return formatValue(value);
+export interface VerificationCheck {
+  name: string;
+  passed: boolean;
+  applicable: boolean;
+  details: string;
 }
 
-export function numericSortValue(value: unknown): number {
-  return isNumericValue(value) ? toNumber(value) : Number.NaN;
+const GATE_NAMES: Record<string, string> = {
+  EXECUTION: "Query ran cleanly",
+  SANITY: "Values are within sensible bounds",
+  RECOMPUTE: "Totals match an independent recount",
+  RECOMPUTATION: "Totals match an independent recount",
+  SEMANTIC: "The query answers what was asked",
+  METRIC: "The right measure was used",
+  FAMILY_SCOPE: "Only matching record types were counted",
+  TEMPORAL: "Date range matches the question",
+  LINEAGE: "Source file is recorded",
+  POLICY: "Policy applied",
+  CITATION: "Query and result are fingerprinted",
+  PRIVACY: "Only your permitted data was used",
+};
+
+/** The verifier's gates in plain words, for the "Checks" view. */
+export function listChecks(verification?: AnswerVerification | null): VerificationCheck[] {
+  if (!Array.isArray(verification?.checks)) return [];
+  return (verification.checks as Record<string, unknown>[]).map((check) => {
+    const gate = String(check.gate ?? "").replace(/^V\d+[A-Z]?_/, "");
+    const status = String(check.status ?? "").toLowerCase();
+    return {
+      name: GATE_NAMES[gate] ?? (gate.charAt(0) + gate.slice(1).toLowerCase()).replace(/_/g, " "),
+      passed: status === "passed",
+      applicable: status !== "not_applicable",
+      details: String(check.details ?? ""),
+    };
+  });
 }

@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List, Mapping, Sequence
 
 
 SOURCE_COMMIT = "3fe50c5182735117f5903b6b4731a4af68697cb1"
+GITHUB_SKILLS_REPO = "https://github.com/alivirgo/Major-AI-Skills"
+GITHUB_SKILLS_COMMIT = "d44b765bbd26400fd4616d428287af24035b87fc"
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,63 @@ DATA_ANALYSIS_WITH_DUCKDB = SkillManifest(
     ),
 )
 
+GITHUB_SKILLS = (
+    SkillManifest(
+        name="duckdb",
+        description="Run embedded OLAP SQL on Parquet/CSV/tabular data locally with bounded memory and thread limits.",
+        category="analytics",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("columnar_sql_analysis", "aggregate_calculation", "window_functions"),
+        guidance_only_capabilities=("external_database_federation", "arbitrary_sql_execution"),
+    ),
+    SkillManifest(
+        name="polars",
+        description="Build Polars expression and DataFrame pipelines for fast local tabular profiling and Excel/CSV ingestion.",
+        category="analytics",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("schema_profiling", "deterministic_eda", "fast_csv_scan"),
+        guidance_only_capabilities=(),
+    ),
+    SkillManifest(
+        name="ask-ai-to-audit-itself",
+        description="Audit generated plans and draft answers for missing constraints, invented filters, and logical errors.",
+        category="verification",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("plan_self_audit", "independent_verification"),
+        guidance_only_capabilities=(),
+    ),
+    SkillManifest(
+        name="ask-for-tables-over-paragraphs",
+        description="Present multi-row breakdowns, rankings, and numeric comparisons in clean markdown tables.",
+        category="presentation",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("tabular_presentation",),
+        guidance_only_capabilities=(),
+    ),
+    SkillManifest(
+        name="flag-speculative-statements",
+        description="Keep verified query outputs strictly separate from unverified assumptions or invented figures.",
+        category="verification",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("verified_narrative",),
+        guidance_only_capabilities=(),
+    ),
+    SkillManifest(
+        name="keep-sensitive-financials-private",
+        description="Protect confidential financial records and enforce unit-scoped authorization during analysis.",
+        category="security",
+        source=GITHUB_SKILLS_REPO,
+        source_commit=GITHUB_SKILLS_COMMIT,
+        runtime_capabilities=("tenant_boundary_enforcement",),
+        guidance_only_capabilities=(),
+    ),
+)
+
 NATIVE_SKILLS = (
     SkillManifest("programmatic-eda", "Profile and inspect datasets with the existing deterministic analytics engine.", "analytics", "native", "workspace", ("schema_profiling", "deterministic_eda"), ()),
     SkillManifest("data-quality-audit", "Audit nulls, duplicates, type issues, and malformed inputs.", "analytics", "native", "workspace", ("missing_value_detection", "input_validation"), ()),
@@ -94,13 +153,12 @@ NATIVE_SKILLS = (
 
 
 class SkillRegistry:
-    """Small manifest registry used by the runtime orchestrator.
+    """Manifest and SKILL.md registry used by the runtime orchestrator."""
 
-    The repository did not contain the previously described 31-skill registry,
-    so only skills actually shipped in this checkout are returned.
-    """
-
-    _manifests = {skill.name: skill for skill in (MICROSOFT_EXCEL, DATA_ANALYSIS_WITH_DUCKDB, *NATIVE_SKILLS)}
+    _manifests = {
+        skill.name: skill
+        for skill in (MICROSOFT_EXCEL, DATA_ANALYSIS_WITH_DUCKDB, *GITHUB_SKILLS, *NATIVE_SKILLS)
+    }
 
     @classmethod
     def discover(cls) -> List[SkillManifest]:
@@ -201,6 +259,13 @@ class SkillRegistry:
         if any(term in text for term in ("explain", "insight", "report", "summarize")):
             selected.append("insight-synthesis")
 
+        if DATA_ANALYSIS_WITH_DUCKDB.name in selected:
+            selected.extend(["duckdb", "polars", "ask-ai-to-audit-itself", "flag-speculative-statements"])
+        if any(term in text for term in ("top", "group", "breakdown", "distribution", "compare", "summary", "wise", "rank", "by ")):
+            selected.append("ask-for-tables-over-paragraphs")
+        if any(term in text for term in ("finance", "financial", "salary", "payroll", "invoice", "bank", "debit", "credit", "amount", "tax")):
+            selected.append("keep-sensitive-financials-private")
+
         selected = list(dict.fromkeys(selected))
 
         guidance: List[str] = []
@@ -215,8 +280,31 @@ class SkillRegistry:
             "guidance_only": guidance,
         }
 
+    @classmethod
+    def get_skill_guidance(cls, skill_names: Sequence[str], max_chars: int = 2400) -> str:
+        """Load concise operational directives from shipped SKILL.md playbooks."""
+        snippets: List[str] = []
+        used = 0
+        for name in skill_names:
+            path = skill_source_path(name)
+            if not path.is_file():
+                continue
+            raw = path.read_text(encoding="utf-8")
+            if raw.startswith("---"):
+                parts = raw.split("---", 2)
+                if len(parts) == 3:
+                    raw = parts[2]
+            lines = [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("```")]
+            # Keep concise headings/directives, avoiding ASCII diagrams
+            filtered = [ln for ln in lines if not any(box in ln for box in ("┌", "│", "└", "─", "▼"))]
+            body = " ".join(filtered)[:450]
+            entry = f"[{name}] {body}"
+            if used + len(entry) > max_chars:
+                break
+            snippets.append(entry)
+            used += len(entry) + 1
+        return "\n".join(snippets)
+
 
 def skill_source_path(name: str = "microsoft-excel") -> Path:
-    if name == "data-analysis-with-duckdb":
-        return Path(__file__).resolve().parent / "data-analysis-with-duckdb" / "SKILL.md"
-    return Path(__file__).resolve().parent / "microsoft-excel" / "SKILL.md"
+    return Path(__file__).resolve().parent / name / "SKILL.md"

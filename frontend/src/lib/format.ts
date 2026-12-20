@@ -56,7 +56,17 @@ const COLUMN_LABELS: Record<string, string> = {
   recipient_type: "Recipient type",
 };
 
-const AGGREGATE_PREFIXES = ["total_", "sum_", "avg_", "mean_", "min_", "max_", "count_distinct_"];
+/** Keep the aggregate in the label: "avg_fare" is an average, not a fare. */
+const AGGREGATE_PREFIXES: [string, string][] = [
+  ["count_distinct_", "Unique"],
+  ["total_", "Total"],
+  ["sum_", "Total"],
+  ["avg_", "Average"],
+  ["mean_", "Average"],
+  ["median_", "Median"],
+  ["min_", "Lowest"],
+  ["max_", "Highest"],
+];
 
 function titleCase(value: string): string {
   return value
@@ -80,10 +90,9 @@ export function humanizeColumn(raw: string): string {
   const compact = key.replace(/\s+/g, "_").toLowerCase();
   if (COLUMN_LABELS[compact]) return COLUMN_LABELS[compact];
 
-  // "total_Region" / "avg_grocery" -> "Region" / "Grocery"
-  for (const prefix of AGGREGATE_PREFIXES) {
+  for (const [prefix, word] of AGGREGATE_PREFIXES) {
     if (compact.startsWith(prefix) && compact.length > prefix.length) {
-      return titleCase(compact.slice(prefix.length).replace(/_/g, " "));
+      return `${word} ${compact.slice(prefix.length).replace(/_/g, " ")}`;
     }
   }
 
@@ -103,7 +112,8 @@ export function isWeakLabel(label: string): boolean {
 export function isNumericValue(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "string" && value.trim() !== "") {
-    return /^-?\d+(\.\d+)?$/.test(value.trim());
+    // Leading zeros and very long digit strings are codes (PINs, account numbers), not amounts.
+    return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(value.trim());
   }
   return false;
 }
@@ -113,12 +123,14 @@ export function toNumber(value: unknown): number {
   return Number(String(value).trim());
 }
 
-export function formatNumber(value: number): string {
+export function formatNumber(value: number, decimals?: number): string {
+  if (decimals !== undefined) {
+    return value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
   if (!Number.isFinite(value)) return String(value);
-  const rounded = Math.abs(value) >= 1000 ? Math.round(value) : Math.round(value * 100) / 100;
-  return rounded.toLocaleString("en-US", {
-    maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
-  });
+  // Small non-zero values keep their leading digits instead of collapsing to 0.
+  if (value !== 0 && Math.abs(value) < 0.01) return value.toLocaleString("en-US", { maximumSignificantDigits: 2 });
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 export interface FormattedValue {
@@ -127,9 +139,17 @@ export interface FormattedValue {
   empty: boolean;
 }
 
-export function formatValue(value: unknown): FormattedValue {
+/** Columns whose numbers are names (a year, an id), so never get thousands separators. */
+export function isLabelColumn(column: string): boolean {
+  return /(^|[\s_])(id|year|yr|zip|pincode|pin|code|phone|mobile|no|number)$/i.test(column) || /[a-z]Id$/.test(column);
+}
+
+export function formatValue(value: unknown, column = ""): FormattedValue {
   if (value === null || value === undefined || value === "") {
-    return { text: "null", numeric: false, empty: true };
+    return { text: "empty", numeric: false, empty: true };
+  }
+  if (isLabelColumn(column) && typeof value !== "boolean") {
+    return { text: String(value), numeric: typeof value === "number", empty: false };
   }
   if (typeof value === "boolean") {
     return { text: value ? "Yes" : "No", numeric: false, empty: false };
@@ -144,19 +164,22 @@ export function formatValue(value: unknown): FormattedValue {
 }
 
 function escapeCsvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = value === null || value === undefined ? "" : String(value);
+  // Text starting with these characters would run as a formula when opened in Excel.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text) && !isNumericValue(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function toCsv(columns: string[], rows: Record<string, unknown>[]): string {
   const header = columns.map(escapeCsvCell).join(",");
   const body = rows.map((row) => columns.map((column) => escapeCsvCell(row[column])).join(","));
-  return [header, ...body].join("\n");
+  return [header, ...body].join("\r\n");
 }
 
 export function downloadText(filename: string, text: string, mime = "text/plain"): void {
   if (typeof window === "undefined") return;
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+  // The byte order mark makes Excel read Hindi and other non-English text correctly.
+  const blob = new Blob([mime === "text/csv" ? "\ufeff" : "", text], { type: `${mime};charset=utf-8` });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -191,3 +214,50 @@ export function fileKind(name?: string | null): string {
   if (["xlsx", "xls", "xlsm", "csv"].includes(ext)) return ext.toUpperCase();
   return ext.slice(0, 4).toUpperCase();
 }
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function plural(count: number, noun: string): string {
+  return `${formatNumber(count)} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** Compact axis label: 1.2K, 3.4M. */
+export function formatCompact(value: number): string {
+  if (Math.abs(value) < 10000) return formatNumber(value);
+  return value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+}
+
+/** Copy to the clipboard; resolves false when the browser refuses. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Elapsed time in plain words: 0.4 s, 12 s, 1 min 5 s. */
+export function formatElapsed(ms: number): string {
+  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
+/** One number of decimals for a whole column, so its digits line up. Undefined when values need their own. */
+export function columnDecimals(values: unknown[]): number | undefined {
+  const numbers = values.filter(isNumericValue).map(toNumber);
+  if (numbers.every(Number.isInteger)) return 0;
+  return numbers.some((value) => value !== 0 && Math.abs(value) < 0.01) ? undefined : 2;
+}
+
+export const ROLES: Record<string, string> = {
+  employee: "Employee",
+  unit_admin: "Unit administrator",
+  super_admin: "Administrator",
+  tech_admin: "Technical administrator",
+};

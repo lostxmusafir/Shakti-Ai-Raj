@@ -1,5 +1,5 @@
-import asyncio
 import uuid
+from datetime import datetime, timezone
 from typing import List
 from fastapi import APIRouter, Depends, BackgroundTasks
 from app.auth.dependencies import get_current_active_user
@@ -7,14 +7,17 @@ from app.models.user import User
 from app.models.chat import ChatSession
 from app.models.message import ChatMessage
 from app.models.analysis import AnalysisRun
+from app.models.file import StoredFile
 from app.db.repository import BaseRepository
-from app.core.exceptions import NotFoundError, ForbiddenError
+from app.core.exceptions import AppException, NotFoundError, ForbiddenError
 from app.schemas.chat import (
-    CreateChatRequest, ChatSessionResponse,
+    CreateChatRequest, ChatSessionResponse, UpdateChatRequest,
     SendMessageRequest, MessageResponse
 )
 from app.ai.orchestration.context import AIContext
+from app.ai.orchestration.events import event_hub
 from app.ai.orchestration.orchestrator import orchestrator
+from app.api.v1.routes.files import can_access_file
 from app.audit.service import audit_service
 from app.core.config import settings
 from app.core.rate_limit import RateLimitRule, rate_limit_service
@@ -26,6 +29,40 @@ router = APIRouter()
 chat_repo = BaseRepository("chat_sessions", ChatSession)
 message_repo = BaseRepository("chat_messages", ChatMessage)
 analysis_repo = BaseRepository("analysis_runs", AnalysisRun)
+file_repo = BaseRepository("files", StoredFile)
+
+# Titles the app assigns itself; replaced by the first question asked.
+PLACEHOLDER_TITLES = {"New Analysis", "Initial Analysis Session"}
+MAX_THREAD_MESSAGES = 500
+
+
+def _now_iso() -> str:
+    # Same text form the repository stores, so sorting by date stays correct.
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _title_from_question(question: str) -> str:
+    text = " ".join(question.split())
+    if len(text) <= 60:
+        return text
+    return text[:60].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+
+
+async def _authorize_files(file_ids: List[str], user: User) -> List[str]:
+    """Check every attached dataset up front; knowing an id must not grant access."""
+    unique_ids = list(dict.fromkeys(file_ids))
+    for file_id in unique_ids:
+        record = await file_repo.get_by_id(file_id)
+        if not record:
+            raise NotFoundError("File", file_id)
+        if not can_access_file(user, record):
+            raise ForbiddenError("You cannot use this file.")
+        if record.status == "error":
+            raise AppException(
+                "FILE_NOT_READY", f"'{record.original_name}' could not be read, so it cannot be analyzed.",
+                status_code=400,
+            )
+    return unique_ids
 
 @router.post("", response_model=ChatSessionResponse)
 async def create_chat(
@@ -51,7 +88,7 @@ async def create_chat(
 @router.get("", response_model=List[ChatSessionResponse])
 async def list_chats(user: User = Depends(get_current_active_user)):
     query = {"user_id": user.id}
-    sessions = await chat_repo.find_many(query, sort_by="updated_at", direction=-1)
+    sessions = await chat_repo.find_many(query, sort_by="updated_at", direction=-1, limit=200)
     return [
         ChatSessionResponse(
             id=s.id,
@@ -90,6 +127,19 @@ async def get_chat(chat_id: str, user: User = Depends(get_current_active_user)):
         updated_at=session.updated_at
     )
 
+@router.patch("/{chat_id}", response_model=ChatSessionResponse)
+async def rename_chat(chat_id: str, req: UpdateChatRequest, user: User = Depends(get_current_active_user)):
+    session = await chat_repo.get_by_id(chat_id)
+    if not session:
+        raise NotFoundError("Chat session", chat_id)
+    if session.user_id != user.id and user.role != "super_admin":
+        raise ForbiddenError("You cannot rename this chat session.")
+    title = " ".join(req.title.split())
+    if not title:
+        raise AppException("INVALID_TITLE", "Enter a name for this chat.", status_code=400)
+    updated = await chat_repo.update(chat_id, {"title": title})
+    return ChatSessionResponse(**updated.model_dump())
+
 @router.delete("/{chat_id}")
 async def delete_chat(chat_id: str, user: User = Depends(get_current_active_user)):
     session = await chat_repo.get_by_id(chat_id)
@@ -107,7 +157,16 @@ async def delete_chat(chat_id: str, user: User = Depends(get_current_active_user
     if not can_delete:
         raise ForbiddenError("You cannot delete this chat session.")
 
+    for run in await analysis_repo.find_many({"chat_id": chat_id}, limit=MAX_THREAD_MESSAGES):
+        if event_hub.is_live(run.id):
+            await orchestrator.cancel_analysis(run.id)
+    # Questions and results go with the chat rather than lingering unreachable.
+    await message_repo.delete_many({"chat_id": chat_id})
+    await analysis_repo.delete_many({"chat_id": chat_id})
     await chat_repo.delete(chat_id)
+    await audit_service.log_event(
+        "chat.deleted", user_id=user.id, unit_id=user.unit_id, details={"chat_id": chat_id}
+    )
     return {"status": "deleted", "id": chat_id}
 
 @router.get("/{chat_id}/messages", response_model=List[MessageResponse])
@@ -127,7 +186,11 @@ async def list_messages(chat_id: str, user: User = Depends(get_current_active_us
     if not can_access:
         raise ForbiddenError("You cannot access messages for this chat session.")
 
-    messages = await message_repo.find_many({"chat_id": chat_id}, sort_by="created_at", direction=1)
+    # Take the newest messages, then show them oldest first.
+    messages = await message_repo.find_many(
+        {"chat_id": chat_id}, sort_by="created_at", direction=-1, limit=MAX_THREAD_MESSAGES
+    )
+    messages.reverse()
     return [
         MessageResponse(
             id=m.id,
@@ -161,15 +224,25 @@ async def send_message(
         RateLimitRule(settings.RATE_LIMIT_ANALYSES_PER_HOUR, 3600),
     )
 
+    content = req.content.strip()
+    if not content:
+        raise AppException("EMPTY_MESSAGE", "Type a question first.", status_code=400)
+    file_ids = await _authorize_files(req.file_ids, user)
+
     # 1. Save user message
     user_msg = ChatMessage(
         chat_id=chat_id,
         user_id=user.id,
         role="user",
-        content=req.content,
-        attachments=req.file_ids
+        content=content,
+        attachments=file_ids
     )
     saved_user_msg = await message_repo.create(user_msg)
+
+    chat_updates = {"updated_at": _now_iso()}
+    if session.title in PLACEHOLDER_TITLES:
+        chat_updates["title"] = _title_from_question(content)
+    await chat_repo.update(chat_id, chat_updates)
 
     # 2. Create AnalysisRun record
     analysis = AnalysisRun(
@@ -177,8 +250,8 @@ async def send_message(
         message_id=saved_user_msg.id,
         user_id=user.id,
         unit_id=user.unit_id,
-        question=req.content,
-        input_file_ids=req.file_ids,
+        question=content,
+        input_file_ids=file_ids,
         status="queued"
     )
     saved_analysis = await analysis_repo.create(analysis)
@@ -189,33 +262,19 @@ async def send_message(
         unit_id=user.unit_id or "default_unit",
         role=user.role,
         chat_id=chat_id,
-        file_ids=req.file_ids,
+        file_ids=file_ids,
         ai_tier=req.ai_tier or "low",
     )
 
     async def execute_and_save_assistant_reply():
         try:
-            res = await orchestrator.run(
+            # The orchestrator stores the reply itself, before it announces completion.
+            await orchestrator.run(
                 analysis_id=saved_analysis.id,
                 ctx=ctx,
-                question=req.content,
-                file_ids=req.file_ids
+                question=content,
+                file_ids=file_ids
             )
-            if res.get("status") == "completed":
-                assistant_msg = ChatMessage(
-                    chat_id=chat_id,
-                    user_id=user.id,
-                    role="assistant",
-                    content=res["explanation"],
-                    attachments=req.file_ids,
-                    analysis_id=saved_analysis.id,
-                    metadata={
-                        "result": res.get("result"),
-                        "verification": res.get("verification"),
-                        "provenance": res.get("provenance")
-                    }
-                )
-                await message_repo.create(assistant_msg)
         except Exception:
             failed_run = await analysis_repo.get_by_id(saved_analysis.id)
             error_message = failed_run.error if failed_run else None
@@ -240,7 +299,7 @@ async def send_message(
                         user_id=user.id,
                         role="assistant",
                         content=f"{error_message} Please retry.",
-                        attachments=req.file_ids,
+                        attachments=file_ids,
                         analysis_id=saved_analysis.id,
                         metadata={"error_code": "ANALYSIS_FAILED", "request_id": request_id},
                     )
@@ -273,3 +332,16 @@ async def get_pending_interrupt(chat_id: str, user: User = Depends(get_current_a
         "thread_id": latest.thread_id,
         "interrupt": latest.pending_interrupt,
     }
+
+
+@router.get("/{chat_id}/active-analysis")
+async def get_active_analysis(chat_id: str, user: User = Depends(get_current_active_user)):
+    """The run still working in this chat, so a refreshed page can rejoin it."""
+    session = await chat_repo.get_by_id(chat_id)
+    if not session:
+        raise NotFoundError("Chat session", chat_id)
+    if session.user_id != user.id and user.role != "super_admin":
+        raise ForbiddenError("You cannot access this chat session.")
+    runs = await analysis_repo.find_many({"chat_id": chat_id}, sort_by="created_at", direction=-1, limit=5)
+    live = next((run for run in runs if event_hub.is_live(run.id)), None)
+    return {"analysis_id": live.id if live else None, "status": live.status if live else None}

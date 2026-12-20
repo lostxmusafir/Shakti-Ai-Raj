@@ -108,12 +108,20 @@ def get_ai_provider_for_tier(ai_tier: Optional[str] = None) -> AIProvider:
     tier = (ai_tier or "low").lower().strip()
     if tier in _TIER_PROVIDERS:
         return _TIER_PROVIDERS[tier]
-    if tier == "pro":
+    if tier in {"low", "pro"} and settings.AI_PROVIDER.lower().strip() in {"mock", "ollama", "gemini"}:
+        # An explicitly configured local, offline or single-model provider serves every tier.
+        # Sending it to a hosted API instead would fail without keys, or leak data off the machine.
+        provider = get_ai_provider()
+    elif tier == "pro":
         from app.ai.providers.zhipu_provider import ZhipuAIProvider
         provider = ZhipuAIProvider()
     elif tier == "low":
-        from app.ai.providers.zhipu_provider import ZhipuAIProvider
-        provider = ZhipuAIProvider()
+        if settings.AI_PROVIDER.lower().strip() == "mistral":
+            from app.ai.providers.mistral_provider import MistralAIProvider
+            provider = MistralAIProvider()
+        else:
+            from app.ai.providers.zhipu_provider import ZhipuAIProvider
+            provider = ZhipuAIProvider()
     elif tier == "local":
         from app.ai.providers.ollama_provider import OllamaAIProvider
         provider = OllamaAIProvider()

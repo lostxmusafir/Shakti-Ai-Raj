@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 GOLDEN_FILE = os.path.join(BASE_DIR, "data", "benchmark", "golden", "golden_examples_300.json")
+LOCAL_LEARNED_FILE = os.path.join(BASE_DIR, "data", "local", "external_learned_examples.json")
+
 
 class ExampleRetriever:
     """
@@ -20,17 +22,21 @@ class ExampleRetriever:
     def load_examples(cls) -> List[Dict[str, Any]]:
         if cls._cached_examples is not None:
             return cls._cached_examples
-            
-        if os.path.exists(GOLDEN_FILE):
-            try:
-                with open(GOLDEN_FILE, "r", encoding="utf-8") as f:
-                    cls._cached_examples = json.load(f)
-                logger.info(f"Loaded {len(cls._cached_examples)} golden examples into memory.")
-                return cls._cached_examples
-            except Exception as e:
-                logger.error(f"Failed to load golden examples from {GOLDEN_FILE}: {e}")
-                
-        cls._cached_examples = []
+
+        loaded: List[Dict[str, Any]] = []
+        for path in (GOLDEN_FILE, LOCAL_LEARNED_FILE):
+            if os.path.exists(path):
+                try:
+                    with open(path, "r", encoding="utf-8") as f:
+                        items = json.load(f)
+                    if isinstance(items, list):
+                        loaded.extend(items)
+                except Exception as e:
+                    logger.error(f"Failed to load golden examples from {path}: {e}")
+
+        cls._cached_examples = loaded
+        if loaded:
+            logger.info(f"Loaded {len(loaded)} golden examples into memory.")
         return cls._cached_examples
 
     @classmethod

@@ -1,23 +1,53 @@
 import json
 import asyncio
 from typing import Any, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 from app.auth.dependencies import get_current_active_user
 from app.models.user import User
 from app.models.analysis import AnalysisRun
-from app.models.message import ChatMessage
+from app.models.file import StoredFile
+from app.storage.local import storage_service
 from app.db.repository import BaseRepository
-from app.core.exceptions import NotFoundError, ForbiddenError
+from app.core.exceptions import AppException, NotFoundError, ForbiddenError
 from app.schemas.analysis import AnalysisResponse
 from app.ai.orchestration.context import AIContext
-from app.ai.orchestration.orchestrator import active_analysis_queues, orchestrator
+from app.ai.orchestration.events import event_hub
+from app.ai.orchestration.orchestrator import orchestrator
+from app.ai.planning.schemas import AnalysisPlan, DatasetRef
+from app.analysis.execution.source_rows import MAX_PAGE, read_source_rows
 from app.ai.learning.feedback_service import FeedbackRequest, FeedbackSubmission, feedback_service
 
 router = APIRouter()
 analysis_repo = BaseRepository("analysis_runs", AnalysisRun)
-message_repo = BaseRepository("chat_messages", ChatMessage)
+file_repo = BaseRepository("files", StoredFile)
+
+TERMINAL_STATUSES = {"completed", "failed", "cancelled", "interrupted"}
+
+
+async def _primary_dataset_path(run: AnalysisRun) -> Optional[str]:
+    """Where the run's first dataset lives, or None if it has been removed."""
+    if not run.input_file_ids:
+        return None
+    record = await file_repo.get_by_id(run.input_file_ids[0])
+    if not record:
+        return None
+    try:
+        return storage_service.get_file_path(record.storage_key)
+    except AppException:
+        return None
+
+
+def _final_event(run: AnalysisRun) -> dict:
+    """The closing event for a run whose live stream is no longer in memory."""
+    if run.status == "interrupted":
+        data = {"analysis_id": run.id, "thread_id": run.thread_id, "interrupt": run.pending_interrupt}
+    elif run.status == "failed":
+        data = {"analysis_id": run.id, "error": run.error}
+    else:
+        data = {"analysis_id": run.id}
+    return {"event": f"analysis.{run.status}", "data": json.dumps(data, default=str)}
 
 
 class ResumeAnalysisRequest(BaseModel):
@@ -47,6 +77,7 @@ async def get_analysis(analysis_id: str, user: User = Depends(get_current_active
         result=run.result,
         verification=run.verification,
         provenance=run.provenance,
+        activity=run.activity,
         error=run.error,
         created_at=run.created_at,
         completed_at=run.completed_at
@@ -72,25 +103,7 @@ async def resume_analysis(
         chat_id=run.chat_id,
         file_ids=run.input_file_ids,
     )
-    res = await orchestrator.resume_analysis(analysis_id, ctx, req.interrupt_id, req.response)
-    if res.get("status") == "completed" and not res.get("idempotent_replay"):
-        existing_msgs = await message_repo.find_many({"analysis_id": analysis_id, "role": "assistant"})
-        if not existing_msgs:
-            assistant_msg = ChatMessage(
-                chat_id=run.chat_id,
-                user_id=user.id,
-                role="assistant",
-                content=res["explanation"],
-                attachments=run.input_file_ids,
-                analysis_id=analysis_id,
-                metadata={
-                    "result": res.get("result"),
-                    "verification": res.get("verification"),
-                    "provenance": res.get("provenance"),
-                },
-            )
-            await message_repo.create(assistant_msg)
-    return res
+    return await orchestrator.resume_analysis(analysis_id, ctx, req.interrupt_id, req.response)
 
 
 @router.post("/{analysis_id}/cancel")
@@ -121,70 +134,94 @@ async def submit_analysis_feedback(
     submission = FeedbackSubmission(
         analysis_id=run.id,
         user_id=user.id,
-        unit_id=user.unit_id,
+        unit_id=user.unit_id or "default_unit",
         user_role=user.role,
         question=run.question,
         category=request.category,
         comment=request.comment,
         correction_sql=correction_sql,
-        dataset_path=request.dataset_path,
+        # Never a path from the request: that would let anyone read any file on the server.
+        dataset_path=await _primary_dataset_path(run) if correction_sql else None,
         approved_by=user.id if user.role in {"unit_admin", "super_admin", "tech_admin"} else None,
     )
     feedback = await feedback_service.record_feedback_async(submission)
     return feedback.model_dump(mode="json")
 
+@router.get("/{analysis_id}/rows")
+async def get_source_rows(
+    analysis_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=MAX_PAGE),
+    search: str = Query("", max_length=200),
+    sort: Optional[int] = Query(None, ge=0),
+    descending: bool = False,
+    group: Optional[int] = Query(None, ge=0),
+    user: User = Depends(get_current_active_user),
+):
+    """The rows of the person's file that this answer was worked out from, one page at a time."""
+    run = await analysis_repo.get_by_id(analysis_id)
+    if not run:
+        raise NotFoundError("Analysis run", analysis_id)
+    if run.user_id != user.id and user.role != "super_admin":
+        raise ForbiddenError()
+    # Access is checked again: a file may have been deleted or moved since the answer.
+    files_map, paths = await orchestrator._load_authorized_files(
+        run.input_file_ids, user.unit_id or "default_unit", user.role
+    )
+    plan = AnalysisPlan(**run.plan) if run.plan and run.plan.get("datasets") else None
+    datasets = plan.datasets if plan else [DatasetRef(file_id=fid, alias=f"ds_{i + 1}") for i, fid in enumerate(run.input_file_ids[:1])]
+    if not datasets or any(ds.file_id not in files_map for ds in datasets):
+        raise NotFoundError("The data behind this answer", analysis_id)
+    return await asyncio.to_thread(
+        read_source_rows, datasets, files_map, paths, plan, run.result,
+        offset=offset, limit=limit, search=search, sort=sort, descending=descending, group=group,
+    )
+
+
 @router.get("/{analysis_id}/events")
-async def stream_analysis_events(analysis_id: str, request: Request):
+async def stream_analysis_events(
+    analysis_id: str,
+    request: Request,
+    user: User = Depends(get_current_active_user),
+):
+    run = await analysis_repo.get_by_id(analysis_id)
+    if not run:
+        raise NotFoundError("Analysis run", analysis_id)
+    if run.user_id != user.id and user.role != "super_admin":
+        raise ForbiddenError()
+
     async def event_generator():
-        # Wait up to 3 seconds for queue to be initialized if run just created
+        # The run starts just after the message is accepted; give it a moment to appear.
         for _ in range(30):
-            if analysis_id in active_analysis_queues:
+            if event_hub.has(analysis_id):
+                break
+            current = await analysis_repo.get_by_id(analysis_id)
+            if not current or current.status in TERMINAL_STATUSES:
                 break
             await asyncio.sleep(0.1)
 
-        queue = active_analysis_queues.get(analysis_id)
-        if not queue:
-            # Check if run already finished or interrupted
-            run = await analysis_repo.get_by_id(analysis_id)
-            if run and run.status == "interrupted":
-                yield {
-                    "event": "analysis.interrupted",
-                    "data": json.dumps({
-                        "analysis_id": run.id,
-                        "thread_id": run.thread_id,
-                        "interrupt": run.pending_interrupt,
-                    })
-                }
-            elif run and run.status == "cancelled":
-                yield {
-                    "event": "analysis.cancelled",
-                    "data": json.dumps({"analysis_id": run.id})
-                }
-            elif run:
-                yield {
-                    "event": "analysis.completed",
-                    "data": json.dumps({"status": run.status, "result": run.result})
-                }
+        if event_hub.has(analysis_id):
+            async for event in event_hub.subscribe(analysis_id):
+                if await request.is_disconnected():
+                    return
+                if event is None:
+                    yield {"event": "ping", "data": "{}"}
+                else:
+                    yield {"event": event["type"], "data": json.dumps(event["data"], default=str)}
             return
 
-        while True:
-            if await request.is_disconnected():
-                break
-
-            try:
-                event = await asyncio.wait_for(queue.get(), timeout=20.0)
-                if event is None:  # End of stream sentinel
-                    break
-                
-                yield {
-                    "event": event["type"],
-                    "data": json.dumps(event["data"])
-                }
-            except asyncio.TimeoutError:
-                # Keepalive heartbeat
-                yield {
-                    "event": "ping",
-                    "data": json.dumps({"timestamp": "keepalive"})
-                }
+        # Running in another worker, or finished a while ago: follow the stored status.
+        last_status = None
+        while not await request.is_disconnected():
+            current = await analysis_repo.get_by_id(analysis_id)
+            if not current:
+                return
+            if current.status in TERMINAL_STATUSES:
+                yield _final_event(current)
+                return
+            if current.status != last_status:
+                last_status = current.status
+                yield {"event": "analysis.status", "data": json.dumps({"status": current.status})}
+            await asyncio.sleep(1.0)
 
     return EventSourceResponse(event_generator())

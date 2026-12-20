@@ -64,10 +64,15 @@ class SQLSanitizer:
                 )
 
         # 5. Check table references
-        # Ensure that table aliases referenced in FROM / JOIN match the allowed dataset aliases
+        # Ignore SQL function clauses like EXTRACT(HOUR FROM "col") or TRIM(... FROM "col")
+        # that contain no nested subqueries, then ensure FROM / JOIN targets are allowed aliases.
+        table_scan_sql = re.sub(r"\b(?:EXTRACT|TRIM|SUBSTRING)\s*\([^()]*\)", " ", upper_sql)
         from_join_pattern = r"(?:FROM|(?:LEFT|RIGHT|FULL|INNER|CROSS|OUTER)?\s*JOIN)\s+[\"']?([a-zA-Z0-9_]+)[\"']?"
-        found_tables = re.findall(from_join_pattern, upper_sql)
+        found_tables = re.findall(from_join_pattern, table_scan_sql)
         upper_allowed = {a.upper() for a in allowed_aliases}
+        # Names a WITH clause defines are the query's own; their bodies go through this same check.
+        if first_token == "WITH":
+            upper_allowed |= set(re.findall(r"(?:\bWITH(?:\s+RECURSIVE)?|,)\s*\"?([A-Z0-9_]+)\"?\s+AS\s*(?:(?:NOT\s+)?MATERIALIZED\s*)?\(", upper_sql))
         for tbl in found_tables:
             if tbl not in upper_allowed and tbl not in ["SELECT", "UNNEST", "GENERATE_SERIES"]:
                 raise ExecutionError(

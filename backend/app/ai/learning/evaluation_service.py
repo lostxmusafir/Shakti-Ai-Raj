@@ -4,8 +4,7 @@ import time
 import logging
 from typing import Dict, Any, List, Optional
 import duckdb
-import pandas as pd
-import numpy as np
+from app.analysis.excel.workbook import read_excel_dataframe
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +84,8 @@ class EvaluationService:
         fin_xlsx = os.path.join(BASE_DIR, "data", "benchmark", "public", "Financial_Sample.xlsx")
         if os.path.exists(fin_xlsx):
             try:
-                df_fin = pd.read_excel(fin_xlsx)
-                df_fin.columns = [c.strip() for c in df_fin.columns]
+                df_fin = read_excel_dataframe(fin_xlsx)
+                df_fin = df_fin.rename({c: c.strip() for c in df_fin.columns})
                 con.register("financials", df_fin)
                 con.register("financial_sample", df_fin)
             except Exception as e:
@@ -98,8 +97,8 @@ class EvaluationService:
             retail_xlsx = os.path.join(BASE_DIR, "data", "benchmark", "public", "extracted", "uci-online-retail", "Online Retail.xlsx")
         if os.path.exists(retail_xlsx):
             try:
-                df_ret = pd.read_excel(retail_xlsx)
-                df_ret.columns = [c.strip() for c in df_ret.columns]
+                df_ret = read_excel_dataframe(retail_xlsx)
+                df_ret = df_ret.rename({c: c.strip() for c in df_ret.columns})
                 con.register("retail", df_ret)
                 con.register("online_retail", df_ret)
             except Exception as e:
@@ -204,8 +203,9 @@ class EvaluationService:
 
         con.close()
 
-        p50 = float(np.percentile(latencies, 50)) if latencies else 0.0
-        p95 = float(np.percentile(latencies, 95)) if latencies else 0.0
+        sorted_lat = sorted(latencies)
+        p50 = float(sorted_lat[int(0.50 * (len(sorted_lat) - 1))]) if sorted_lat else 0.0
+        p95 = float(sorted_lat[int(0.95 * (len(sorted_lat) - 1))]) if sorted_lat else 0.0
 
         return {
             "evaluation_split": split,

@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from typing import List
 from fastapi import APIRouter, Depends, UploadFile, File
@@ -14,6 +16,31 @@ from app.core.config import settings
 from app.core.rate_limit import RateLimitRule, rate_limit_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+READ_CHUNK_BYTES = 1024 * 1024
+
+
+def can_access_file(user: User, record: StoredFile) -> bool:
+    """Tech and super admins see every file, unit admins their unit's, employees their own."""
+    if user.role in ["tech_admin", "super_admin"]:
+        return True
+    if user.role == "unit_admin" and record.unit_id == user.unit_id:
+        return True
+    return record.owner_user_id == user.id
+
+
+async def _read_limited(file: UploadFile) -> bytes:
+    """Stop reading as soon as the limit is passed instead of buffering the whole upload."""
+    chunks = []
+    total = 0
+    while chunk := await file.read(READ_CHUNK_BYTES):
+        total += len(chunk)
+        if total > settings.MAX_UPLOAD_SIZE_BYTES:
+            limit_mb = settings.MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+            raise AppException("FILE_TOO_LARGE", f"File is larger than the {limit_mb} MB limit.", status_code=400)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 file_repo = BaseRepository("files", StoredFile)
 
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".parquet"}
@@ -31,18 +58,22 @@ async def upload_file(
     filename = file.filename or "unknown"
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
-        raise AppException("UNSUPPORTED_FILE_TYPE", f"File extension '{ext}' is not supported. Supported: {list(ALLOWED_EXTENSIONS)}", status_code=400)
+        raise AppException("UNSUPPORTED_FILE_TYPE", f"File extension '{ext}' is not supported. Supported: {', '.join(sorted(ALLOWED_EXTENSIONS))}", status_code=400)
 
-    content = await file.read()
+    content = await _read_limited(file)
+    if not content:
+        raise AppException("EMPTY_FILE", "This file is empty.", status_code=400)
     storage_key = await storage_service.save_file(filename, content)
     file_path = storage_service.get_file_path(storage_key)
 
     # Profile the data schema
     try:
-        profile = DataProfiler.profile_file(file_path, filename)
+        profile = await asyncio.to_thread(DataProfiler.profile_file, file_path, filename)
         status = "ready"
-    except Exception as e:
-        profile = {"error": str(e)}
+    except Exception:
+        # Parser errors can quote server paths and cell values; keep them in the log.
+        logger.warning("Could not profile upload %s", storage_key, exc_info=True)
+        profile = {"error": "This file could not be read. Check that it opens correctly and has a header row."}
         status = "error"
 
     stored_file = StoredFile(
@@ -78,7 +109,7 @@ async def list_files(user: User = Depends(get_current_active_user)):
     else:
         query = {"owner_user_id": user.id}
 
-    files = await file_repo.find_many(query, sort_by="created_at", direction=-1)
+    files = await file_repo.find_many(query, sort_by="created_at", direction=-1, limit=500)
     return [
         FileResponse(
             id=f.id,
@@ -98,15 +129,7 @@ async def get_file(file_id: str, user: User = Depends(get_current_active_user)):
     if not record:
         raise NotFoundError("File", file_id)
     
-    can_access = False
-    if user.role in ["tech_admin", "super_admin"]:
-        can_access = True
-    elif user.role == "unit_admin" and record.unit_id == user.unit_id:
-        can_access = True
-    elif record.owner_user_id == user.id:
-        can_access = True
-
-    if not can_access:
+    if not can_access_file(user, record):
         raise ForbiddenError("You cannot access this file.")
 
     return FileResponse(
@@ -125,15 +148,7 @@ async def delete_file(file_id: str, user: User = Depends(get_current_active_user
     if not record:
         raise NotFoundError("File", file_id)
     
-    can_delete = False
-    if user.role in ["tech_admin", "super_admin"]:
-        can_delete = True
-    elif user.role == "unit_admin" and record.unit_id == user.unit_id:
-        can_delete = True
-    elif record.owner_user_id == user.id:
-        can_delete = True
-
-    if not can_delete:
+    if not can_access_file(user, record):
         raise ForbiddenError("You cannot delete this file.")
     
     storage_service.delete_file(record.storage_key)

@@ -3,6 +3,8 @@
  * Connects Next.js to FastAPI Backend (REST & SSE)
  */
 
+import { takeSseEvents } from "@/lib/sse";
+
 export interface User {
   id: string;
   email: string;
@@ -15,6 +17,7 @@ export interface User {
 export interface ColumnProfile {
   name: string;
   inferred_type: string;
+  role?: string;
   null_count: number;
   unique_count: number;
   sample_values: string[];
@@ -50,6 +53,23 @@ export interface ChatSession {
   updated_at: string;
 }
 
+/** One thing the analyst did while answering, as reported by the backend. */
+export interface ActivityStep {
+  key: string;
+  title: string;
+  state: "running" | "done" | "warning" | "failed";
+  started_at: string;
+  duration_ms?: number;
+  detail?: string;
+  data?: { sql?: string | null };
+}
+
+export interface HealthStatus {
+  status: string;
+  database: { connected: boolean; engine: string };
+  services: { analysis_engine: string; orchestration: string; ai_provider: string };
+}
+
 export interface ChatMessage {
   id: string;
   chat_id: string;
@@ -69,6 +89,8 @@ export interface ChatMessage {
     };
     verification?: any;
     provenance?: any;
+    activity?: ActivityStep[];
+    error_code?: string;
   };
 }
 
@@ -160,8 +182,25 @@ export interface AnalysisResult {
     warnings?: string[];
   };
   provenance?: AnalysisProvenance;
+  activity?: ActivityStep[];
+  error?: string | null;
   created_at: string;
   completed_at?: string;
+}
+
+export interface SourceRowsPage {
+  columns: { name: string; type: string; used: boolean }[];
+  rows: unknown[][];
+  row_numbers: number[];
+  total: number;
+  offset: number;
+  file_names: string[];
+  /** False when the query was too unusual to trace, so the whole file is shown. */
+  exact: boolean;
+  narrowed: boolean;
+  conditions: string[];
+  grouped_by: string[];
+  groups: { index: number; values: unknown[] }[];
 }
 
 export interface ResumeAnalysisResponse {
@@ -189,14 +228,22 @@ export class ApiError extends Error {
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const LOGIN_ENDPOINT = "/api/v1/auth/login";
 const TOKEN_KEY = "universal_analyst_token";
 
 let inMemoryToken: string | null = null;
+let inMemoryCsrf: string | null = null;
 
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
   return match ? decodeURIComponent(match[2]) : null;
+}
+
+/** The cookie when this page can read it, else the copy the server sent in a header. */
+function csrfHeader(): Record<string, string> {
+  const token = getCookie("csrf_token") ?? inMemoryCsrf;
+  return token ? { "X-CSRF-Token": token } : {};
 }
 
 export function getStoredToken(): string | null {
@@ -215,15 +262,27 @@ export function setStoredToken(token: string): void {
 
 export function clearStoredToken(): void {
   inMemoryToken = null;
+  inMemoryCsrf = null;
   if (typeof window !== "undefined") {
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
   }
 }
 
+/** Pull a readable message out of either error shape the backend uses. */
+function readError(body: any, status: number): { message: string; code?: string } {
+  if (body?.error?.message) return { message: body.error.message, code: body.error.code };
+  if (typeof body?.detail === "string") return { message: body.detail };
+  if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+    const issue = body.detail[0];
+    const field = String(issue.loc?.at(-1) ?? "").replace(/_/g, " ");
+    return { message: field ? `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${issue.msg}` : issue.msg };
+  }
+  return { message: `The server returned an error (${status}).` };
+}
+
 async function fetchWithAuth(endpoint: string, options: RequestInit = {}): Promise<any> {
   const token = getStoredToken();
-  const csrfToken = getCookie("csrf_token");
   const headers = new Headers(options.headers || {});
 
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
@@ -234,39 +293,37 @@ async function fetchWithAuth(endpoint: string, options: RequestInit = {}): Promi
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  if (csrfToken) {
-    headers.set("X-CSRF-Token", csrfToken);
-  }
+  for (const [name, value] of Object.entries(csrfHeader())) headers.set(name, value);
 
   const url = `${API_BASE_URL}${endpoint}`;
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include", // Send secure HttpOnly cookies across requests
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "include", // Send secure HttpOnly cookies across requests
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiError("Can't reach the analysis server. Check that the backend is running.", 0);
+  }
 
-  if (response.status === 401) {
+  inMemoryCsrf = response.headers.get("X-CSRF-Token") ?? inMemoryCsrf;
+
+  // On sign-in itself a 401 means wrong details, not an expired session.
+  if (response.status === 401 && endpoint !== LOGIN_ENDPOINT) {
     clearStoredToken();
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       window.location.replace("/login");
     }
-    throw new ApiError("Authentication session expired.", 401);
+    throw new ApiError("Your session has expired. Sign in again.", 401);
   }
 
   if (!response.ok) {
-    let errorMsg = `Request failed with status ${response.status}`;
-    let errorCode: string | undefined;
-    try {
-      const errorJson = await response.json();
-      if (errorJson.error?.message) {
-        errorMsg = errorJson.error.message;
-        if (typeof errorJson.error?.code === "string") {
-          errorCode = errorJson.error.code;
-        }
-      } else if (errorJson.detail) {
-        errorMsg = typeof errorJson.detail === "string" ? errorJson.detail : JSON.stringify(errorJson.detail);
-      }
-    } catch {}
+    const { message: errorMsg, code: errorCode } = readError(
+      await response.json().catch(() => null),
+      response.status,
+    );
     throw new ApiError(errorMsg, response.status, errorCode);
   }
 
@@ -277,7 +334,7 @@ async function fetchWithAuth(endpoint: string, options: RequestInit = {}): Promi
 export const api = {
   // Authentication
   async login(email: string, password: string): Promise<{ access_token: string; user: User }> {
-    const res = await fetchWithAuth("/api/v1/auth/login", {
+    const res = await fetchWithAuth(LOGIN_ENDPOINT, {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
@@ -287,7 +344,7 @@ export const api = {
     return res;
   },
 
-  async register(data: { email: string; password: string; name: string; role?: string; unit_id?: string }): Promise<User> {
+  async register(data: { email: string; password: string; name: string }): Promise<User> {
     return fetchWithAuth("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify(data),
@@ -298,6 +355,17 @@ export const api = {
     return fetchWithAuth("/api/v1/auth/me");
   },
 
+  async listUsers(): Promise<User[]> {
+    return fetchWithAuth("/api/v1/auth/admin/users");
+  },
+
+  async setAccess(userId: string, role: User["role"], unitId: string): Promise<User> {
+    return fetchWithAuth("/api/v1/auth/admin/role-grants", {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId, new_role: role, unit_id: unitId, reason: "Changed in account settings" }),
+    });
+  },
+
   async logout(): Promise<void> {
     try {
       await fetchWithAuth("/api/v1/auth/logout", { method: "POST" });
@@ -306,12 +374,36 @@ export const api = {
   },
 
   // Files & Datasets
-  async uploadFile(file: File): Promise<StoredFile> {
-    const formData = new FormData();
-    formData.append("file", file);
-    return fetchWithAuth("/api/v1/files", {
-      method: "POST",
-      body: formData,
+  /** XMLHttpRequest rather than fetch, because only it reports upload progress. */
+  uploadFile(file: File, onProgress?: (fraction: number) => void): Promise<StoredFile> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("POST", `${API_BASE_URL}/api/v1/files`);
+      request.withCredentials = true;
+      const token = getStoredToken();
+      if (token) request.setRequestHeader("Authorization", `Bearer ${token}`);
+      for (const [name, value] of Object.entries(csrfHeader())) request.setRequestHeader(name, value);
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+      };
+      request.onerror = () => reject(new ApiError("The upload was interrupted. Try again.", 0));
+      request.onload = () => {
+        let body: any = null;
+        try {
+          body = JSON.parse(request.responseText);
+        } catch {
+          /* handled by the status check below */
+        }
+        if (request.status >= 200 && request.status < 300 && body) {
+          resolve(body);
+          return;
+        }
+        const { message, code } = readError(body, request.status);
+        reject(new ApiError(message, request.status, code));
+      };
+      const form = new FormData();
+      form.append("file", file);
+      request.send(form);
     });
   },
 
@@ -351,6 +443,18 @@ export const api = {
     });
   },
 
+  async renameChat(chatId: string, title: string): Promise<ChatSession> {
+    return fetchWithAuth(`/api/v1/chats/${chatId}`, { method: "PATCH", body: JSON.stringify({ title }) });
+  },
+
+  async getActiveAnalysis(chatId: string): Promise<{ analysis_id: string | null; status: string | null }> {
+    return fetchWithAuth(`/api/v1/chats/${chatId}/active-analysis`);
+  },
+
+  async getHealth(): Promise<HealthStatus> {
+    return fetchWithAuth("/api/v1/health");
+  },
+
   async getMessages(chatId: string): Promise<ChatMessage[]> {
     return fetchWithAuth(`/api/v1/chats/${chatId}/messages`);
   },
@@ -379,6 +483,18 @@ export const api = {
   // Analysis & Verification
   async getAnalysis(analysisId: string): Promise<AnalysisResult> {
     return fetchWithAuth(`/api/v1/analysis/${analysisId}`);
+  },
+
+  /** A page of the file's own rows that the answer was worked out from. */
+  async getSourceRows(
+    analysisId: string,
+    options: { offset: number; limit: number; search?: string; sort?: number; descending?: boolean; group?: number | null },
+  ): Promise<SourceRowsPage> {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(options)) {
+      if (value !== undefined && value !== null && value !== "") query.set(name, String(value));
+    }
+    return fetchWithAuth(`/api/v1/analysis/${analysisId}/rows?${query}`);
   },
 
   async getPendingInterrupt(chatId: string): Promise<PendingInterruptState> {
@@ -414,7 +530,30 @@ export const api = {
     });
   },
 
-  getEventsUrl(analysisId: string): string {
-    return `${API_BASE_URL}/api/v1/analysis/${analysisId}/events`;
+  /**
+   * Follow a run's live events until the server closes the stream.
+   * Uses fetch instead of EventSource so the request carries the sign-in token.
+   */
+  async streamEvents(
+    analysisId: string,
+    onEvent: (type: string, data: any) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const token = getStoredToken();
+    const response = await fetch(`${API_BASE_URL}/api/v1/analysis/${analysisId}/events`, {
+      headers: { Accept: "text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: "include",
+      signal,
+    });
+    if (!response.ok || !response.body) {
+      throw new ApiError(readError(await response.json().catch(() => null), response.status).message, response.status);
+    }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      buffer = takeSseEvents(buffer + value, onEvent);
+    }
   },
 };

@@ -14,7 +14,7 @@ class ZhipuAIProvider(MistralAIProvider):
         api_keys: Optional[List[str]] = None,
         base_url: Optional[str] = None,
         default_model: Optional[str] = None,
-        timeout: float = 60.0,
+        timeout: float = 10.0,
     ):
         keys = list(api_keys) if api_keys is not None else list(settings.ZHIPU_API_KEYS)
         model = default_model or settings.ZHIPU_DEFAULT_MODEL

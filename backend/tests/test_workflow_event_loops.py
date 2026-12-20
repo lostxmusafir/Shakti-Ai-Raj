@@ -156,6 +156,7 @@ def test_mistral_and_zhipu_providers_across_multiple_event_loops(monkeypatch):
     zhipu = ZhipuAIProvider(api_keys=["z1", "z2"])
 
     monkeypatch.setattr(gemini_provider, "_TIER_PROVIDERS", {})
+    monkeypatch.setattr(settings, "AI_PROVIDER", "zhipu")
     monkeypatch.setattr(settings, "MISTRAL_API_KEYS", ["mk1", "mk2"])
     monkeypatch.setattr(settings, "ZHIPU_API_KEYS", ["zk1", "zk2"])
 
@@ -166,6 +167,18 @@ def test_mistral_and_zhipu_providers_across_multiple_event_loops(monkeypatch):
 
     async def contend_keys(provider, count: int):
         return await asyncio.gather(*(provider.get_next_key() for _ in range(count)))
+
+    monkeypatch.setattr(gemini_provider, "_TIER_PROVIDERS", {})
+    monkeypatch.setattr(settings, "AI_PROVIDER", "mistral")
+    mistral_low = get_ai_provider_for_tier("low")
+    assert isinstance(mistral_low, MistralAIProvider)
+    assert not isinstance(mistral_low, ZhipuAIProvider)
+    assert asyncio.run(contend_keys(mistral_low, 4)) == ["mk1", "mk2", "mk1", "mk2"]
+
+    monkeypatch.setattr(gemini_provider, "_TIER_PROVIDERS", {})
+    monkeypatch.setattr(settings, "AI_PROVIDER", "zhipu")
+    tier_low = get_ai_provider_for_tier("low")
+    tier_pro = get_ai_provider_for_tier("pro")
 
     # Loop 1: contend asyncio.Lock via asyncio.gather (binds lock to Loop 1 if unkeyed)
     l1_m = asyncio.run(contend_keys(mistral, 10))

@@ -1,3 +1,4 @@
+import csv
 import os
 import re
 import logging
@@ -5,7 +6,7 @@ from typing import Dict, Any, List
 import duckdb
 import polars as pl
 import openpyxl
-from app.analysis.excel.workbook import ExcelWorkbookService
+from app.analysis.excel.workbook import ExcelWorkbookService, read_excel_dataframe
 from app.analysis.profiling.family_discovery import RowFamilyDiscovery
 
 logger = logging.getLogger(__name__)
@@ -30,8 +31,23 @@ class DataProfiler:
 
     @staticmethod
     def _profile_csv(file_path: str) -> Dict[str, Any]:
-        # Read using Polars with automatic type inference
+        # Read using Polars with automatic delimiter detection for ; / \t / | CSVs
         df = pl.read_csv(file_path, infer_schema_length=10000, ignore_errors=True)
+        if df.width == 1 and df.columns:
+            header = df.columns[0]
+            separator = None
+            try:
+                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                    sample = f.read(4096)
+                dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+                separator = dialect.delimiter
+            except Exception:
+                for cand in (";", "\t", "|"):
+                    if cand in header:
+                        separator = cand
+                        break
+            if separator and separator != ",":
+                df = pl.read_csv(file_path, separator=separator, infer_schema_length=10000, ignore_errors=True)
         return DataProfiler._extract_profile_from_df(df, sheet_names=["Sheet1"])
 
     @staticmethod
@@ -39,21 +55,37 @@ class DataProfiler:
         workbook_meta = ExcelWorkbookService.profile(file_path)
         sheet_names = workbook_meta["sheets"]
 
-        # Read first/primary sheet via Polars
+        # Read first/primary sheet via Polars + openpyxl (no fastexcel/pandas required)
         primary_sheet = sheet_names[0] if sheet_names else "Sheet1"
-        try:
-            df = pl.read_excel(file_path, sheet_name=primary_sheet)
-        except Exception:
-            # Fallback using DuckDB excel extension or openpyxl
-            import pandas as pd
-            pdf = pd.read_excel(file_path, sheet_name=primary_sheet)
-            df = pl.from_pandas(pdf)
+        df = read_excel_dataframe(file_path, sheet_name=primary_sheet)
 
         profile = DataProfiler._extract_profile_from_df(df, sheet_names=sheet_names)
         profile["sheet_profiles"] = workbook_meta["sheet_profiles"]
         profile["formula_count"] = workbook_meta["formula_count"]
         profile["workbook_type"] = workbook_meta["workbook_type"]
         return profile
+
+    # End in "date" or "time" without naming a moment.
+    _NOT_DATES = {"candidate", "mandate", "update", "overtime", "downtime", "uptime", "lifetime", "runtime", "parttime", "fulltime"}
+
+    @classmethod
+    def _is_date_column(cls, col_name: str, inferred_type: str, sample_values: List[str]) -> bool:
+        """Decide from whole words in the name and the values, so "sentiment" or "overtime_hours" is not a date."""
+        samples = [str(value).strip() for value in sample_values if str(value).strip()]
+        if inferred_type == "string" and samples and all(re.match(r"\d{4}-\d{2}-\d{2}(?:[ T]|$)", item) for item in samples):
+            return True
+        words = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(col_name)).lower())
+        named = any(word.endswith(("date", "time", "timestamp")) and word not in cls._NOT_DATES for word in words) or (
+            len(words) > 1 and words[-1] == "at"
+        )
+        if not named:
+            return False
+        if inferred_type == "float":
+            return False  # a duration such as "response_time" in hours
+        if inferred_type == "integer":
+            # Epoch seconds, or dates and years written as numbers; small integers are durations.
+            return bool(samples) and all(item.lstrip("-").isdigit() and int(item) >= 10_000_000 for item in samples)
+        return True
 
     @staticmethod
     def _classify_column_role(
@@ -71,7 +103,7 @@ class DataProfiler:
         # 1. Timestamp
         if inferred_type == "datetime":
             return "timestamp"
-        if any(term in name_lower for term in ["time", "date", "timestamp", "datetime", "created_at", "updated_at"]):
+        if DataProfiler._is_date_column(col_name, inferred_type, sample_values):
             return "timestamp"
 
         # 2. Flag
@@ -80,16 +112,26 @@ class DataProfiler:
         if unique_count <= 2 and (name_lower.startswith("is_") or name_lower.startswith("has_")):
             return "flag"
 
-        # 3. Identifier
+        # 3. Identifier & geographic/postal codes (not summable measures)
         id_suffixes = ("_id", " id", "id", "_key", " key", "_code", " code", "_no", " no", "number")
-        if (any(name_lower.endswith(sfx) or name_lower == sfx for sfx in id_suffixes)
-                and inferred_type != "float" and row_count > 0 and (unique_count / row_count > 0.4 or unique_count >= 100)):
+        postal_names = {"zip", "zipcode", "zip_code", "zip code", "postal", "postal_code", "postal code", "fips"}
+        is_id_name = any(name_lower.endswith(sfx) or name_lower == sfx for sfx in id_suffixes)
+        if name_lower in postal_names or (
+            is_id_name
+            and inferred_type != "float" and row_count > 0 and (unique_count / row_count > 0.4 or unique_count >= 100)
+        ):
             return "identifier"
+        if is_id_name and inferred_type != "float":
+            return "dimension"
 
-        # 4. Status
-        if inferred_type == "string" and (
+        coord_names = {"lat", "lon", "long", "latitude", "longitude", "year"}
+        if name_lower in coord_names:
+            return "dimension"
+
+        # 4. Status & low-cardinality categorical type codes
+        if (
             name_lower in {"status", "action", "severity", "state", "stage", "action_status", "channel"}
-            or (1 < unique_count <= 20 and any(kw in name_lower for kw in ["status", "action", "severity", "stage", "channel", "priority"]))
+            or (1 < unique_count <= 20 and any(kw in name_lower for kw in ["status", "action", "severity", "stage", "channel", "priority", "_type", "_tier", "_grade", "_level", "_flag"]))
         ):
             return "status"
 
@@ -119,6 +161,8 @@ class DataProfiler:
         columns_profile = []
 
         for col_name in df.columns:
+            if not str(col_name).strip():
+                continue
             series = df[col_name]
             null_count = int(series.null_count())
             unique_count = int(series.n_unique())
@@ -173,6 +217,12 @@ class DataProfiler:
                 "non_zero_count": non_zero_count,
                 "sample_values": clean_samples,
             }
+
+            if role == "timestamp":
+                # Lets a question about "2025" be recognised as covering the whole file.
+                moments = [str(v)[:10] for v in (series.drop_nulls().min(), series.drop_nulls().max())]
+                if all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", moment) for moment in moments):
+                    col_meta["earliest"], col_meta["latest"] = moments
 
             if inferred == "string" and 1 < unique_count <= 100:
                 try:

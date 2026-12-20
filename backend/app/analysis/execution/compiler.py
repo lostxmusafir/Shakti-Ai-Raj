@@ -142,7 +142,8 @@ class QueryCompiler:
 
         # 3. WHERE clause
         where_clause, filter_params = QueryCompiler.compile_filters(plan.filters)
-        params = filter_params + params
+        # Placeholders are filled in the order they are written: SELECT first, then WHERE.
+        params = params + filter_params
 
         # 4. GROUP BY clause
         group_clause = ""

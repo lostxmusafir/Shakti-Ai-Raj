@@ -3,7 +3,10 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 class CreateChatRequest(BaseModel):
-    title: Optional[str] = "New Analysis"
+    title: Optional[str] = Field(default="New Analysis", max_length=120)
+
+class UpdateChatRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
 
 class ChatSessionResponse(BaseModel):
     id: str
@@ -14,8 +17,8 @@ class ChatSessionResponse(BaseModel):
     updated_at: datetime
 
 class SendMessageRequest(BaseModel):
-    content: str
-    file_ids: List[str] = Field(default_factory=list)
+    content: str = Field(min_length=1, max_length=8000)
+    file_ids: List[str] = Field(default_factory=list, max_length=10)
     ai_tier: Optional[str] = "low"  # "low" -> Mistral 3B, "pro" -> Zhipu GLM-4-Flash
 
 class MessageResponse(BaseModel):

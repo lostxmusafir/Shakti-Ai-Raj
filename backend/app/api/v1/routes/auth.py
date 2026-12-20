@@ -1,4 +1,5 @@
 import uuid
+from typing import List
 from fastapi import APIRouter, Depends, Request, Response
 from app.auth.service import auth_service
 from app.auth.dependencies import get_current_active_user, require_roles
@@ -26,11 +27,14 @@ async def login(req: LoginRequest, request: Request, response: Response):
     token = auth_service.create_token_for_user(user)
     csrf_token = uuid.uuid4().hex
 
+    response.headers["X-CSRF-Token"] = csrf_token
+
     # Set secure HttpOnly session cookie
     response.set_cookie(
         key="access_token",
         value=token,
         httponly=True,
+        secure=settings.ENVIRONMENT.lower() == "production",
         samesite="lax",
         path="/",
         max_age=86400,
@@ -40,6 +44,7 @@ async def login(req: LoginRequest, request: Request, response: Response):
         key="csrf_token",
         value=csrf_token,
         httponly=False,
+        secure=settings.ENVIRONMENT.lower() == "production",
         samesite="lax",
         path="/",
         max_age=86400,
@@ -66,17 +71,24 @@ async def logout(response: Response, user: User = Depends(get_current_active_use
     return {"status": "success", "message": "Logged out successfully."}
 
 @router.post("/register", response_model=UserResponse)
-async def register(req: RegisterRequest):
+async def register(req: RegisterRequest, request: Request):
+    await rate_limit_service.enforce(
+        "register",
+        "unknown" if not request.client else request.client.host,
+        RateLimitRule(settings.RATE_LIMIT_LOGIN_PER_MINUTE, 60),
+    )
     # Enforce least privilege: public registration cannot elevate to admin
     if req.role and req.role != "employee":
         raise ForbiddenError("Self-registration for privileged roles is forbidden. Only tech_admin may assign administrative roles.")
+    if req.unit_id and req.unit_id != "default_unit":
+        raise ForbiddenError("You can't choose your own unit. A technical administrator assigns it after you register.")
 
     user = await auth_service.register(
         email=req.email,
         password=req.password,
         name=req.name,
         role="employee",
-        unit_id=req.unit_id or "default_unit"
+        unit_id="default_unit"
     )
     await audit_service.log_event("auth.register", user_id=user.id, unit_id=user.unit_id)
     return UserResponse(
@@ -87,6 +99,14 @@ async def register(req: RegisterRequest):
         unit_id=user.unit_id,
         status=user.status
     )
+
+@router.get("/admin/users", response_model=List[UserResponse])
+async def list_users(current_user: User = Depends(require_roles(["tech_admin"]))):
+    users = await user_repo.find_many({}, limit=500)
+    return [
+        UserResponse(id=u.id, email=u.email, name=u.name, role=u.role, unit_id=u.unit_id, status=u.status)
+        for u in users
+    ]
 
 @router.post("/admin/role-grants", response_model=UserResponse)
 async def grant_role(
@@ -102,12 +122,17 @@ async def grant_role(
     if req.new_role not in valid_roles:
         raise ForbiddenError(f"Invalid role '{req.new_role}'. Must be one of {valid_roles}")
 
+    if req.user_id == current_user.id and req.new_role != "tech_admin":
+        raise ForbiddenError("You can't remove your own technical administrator role. Ask another one to do it.")
+
     target_user = await user_repo.get_by_id(req.user_id)
     if not target_user:
         raise NotFoundError("User", req.user_id)
 
     old_role = target_user.role
-    await user_repo.update(req.user_id, {"role": req.new_role})
+    old_unit = target_user.unit_id
+    new_unit = req.unit_id or old_unit
+    await user_repo.update(req.user_id, {"role": req.new_role, "unit_id": new_unit})
     updated_user = await user_repo.get_by_id(req.user_id)
 
     await audit_service.log_event(
@@ -118,6 +143,8 @@ async def grant_role(
             "subject_user_id": req.user_id,
             "old_role": old_role,
             "new_role": req.new_role,
+            "old_unit": old_unit,
+            "new_unit": new_unit,
             "reason": req.reason,
             "approved_by": current_user.email,
         }
@@ -133,7 +160,10 @@ async def grant_role(
     )
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(user: User = Depends(get_current_active_user)):
+async def get_me(request: Request, response: Response, user: User = Depends(get_current_active_user)):
+    # A web app on another host cannot read this cookie, but allowed origins may read the header.
+    if csrf_token := request.cookies.get("csrf_token"):
+        response.headers["X-CSRF-Token"] = csrf_token
     return UserResponse(
         id=user.id,
         email=user.email,

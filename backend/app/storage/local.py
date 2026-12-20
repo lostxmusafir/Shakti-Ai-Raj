@@ -2,7 +2,7 @@ import os
 import shutil
 import uuid
 import hashlib
-from typing import BinaryIO
+from typing import Optional
 from app.core.config import settings
 from app.core.exceptions import AppException
 
@@ -15,9 +15,16 @@ class StorageService:
         # Prevent path traversal
         clean_key = os.path.basename(storage_key)
         target = os.path.abspath(os.path.join(self.base_dir, clean_key))
-        if not target.startswith(self.base_dir):
+        if os.path.dirname(target) != self.base_dir:
             raise AppException("SECURITY_ERROR", "Invalid storage path key.", status_code=400)
         return target
+
+    def _existing_path(self, storage_key: str) -> Optional[str]:
+        target = self._get_secure_path(storage_key)
+        if os.path.exists(target):
+            return target
+        legacy = os.path.join(os.path.abspath(settings.LEGACY_STORAGE_DIR), os.path.basename(storage_key))
+        return legacy if os.path.isfile(legacy) else None
 
     async def save_file(self, filename: str, content: bytes) -> str:
         if len(content) > settings.MAX_UPLOAD_SIZE_BYTES:
@@ -35,8 +42,8 @@ class StorageService:
         return storage_key
 
     def get_file_path(self, storage_key: str) -> str:
-        target_path = self._get_secure_path(storage_key)
-        if not os.path.exists(target_path):
+        target_path = self._existing_path(storage_key)
+        if target_path is None:
             raise AppException("FILE_NOT_FOUND", f"Storage file for key '{storage_key}' not found.", status_code=404)
         return target_path
 
@@ -47,8 +54,8 @@ class StorageService:
 
     def delete_file(self, storage_key: str) -> bool:
         try:
-            target_path = self._get_secure_path(storage_key)
-            if os.path.exists(target_path):
+            target_path = self._existing_path(storage_key)
+            if target_path is not None:
                 os.remove(target_path)
                 return True
             return False

@@ -47,3 +47,4 @@ class AnalysisPlan(BaseModel):
     requested_concepts: List[str] = Field(default_factory=list)
     record_family: Optional[str] = None  # Bound logical record family in mixed datasets
     resolved_bindings: List[Dict[str, Any]] = Field(default_factory=list)
+    missing_information: Optional[str] = None  # What the question needs and no column holds

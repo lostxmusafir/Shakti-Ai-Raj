@@ -60,6 +60,8 @@ data/local/*
 data/benchmark/public/*
 !data/benchmark/public/.gitkeep
 data/benchmark/public/extracted/*
+data/benchmark/public_50/
+data/benchmark/public_15lakh/
 data/benchmark/synthetic/*
 !data/benchmark/synthetic/.gitkeep
 data/benchmark/golden/*
@@ -81,3 +83,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# LangGraph checkpoints hold user questions and results
+data/langgraph_checkpoints.sqlite*

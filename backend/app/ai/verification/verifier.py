@@ -1,7 +1,9 @@
 import re
+import math
 from datetime import datetime, timezone
 from typing import Dict, Any, List
 
+from app.ai.planning.coverage import find_gap
 from app.ai.planning.schemas import AnalysisPlan
 from app.models.file import StoredFile
 from app.ai.orchestration.temporal import resolve_temporal_window
@@ -46,13 +48,17 @@ class ResultVerifier:
         recompute = result.get("recompute")
         recompute_status = "not_applicable" if not plan.aggregations else "failed"
         recompute_details = "No aggregate was requested"
-        if plan.aggregations and isinstance(recompute, dict):
+        if plan.aggregations and plan.sql_query:
+            # The engine recomputes totals only for queries it compiled itself.
+            recompute_status = "not_applicable"
+            recompute_details = "The query was written as SQL, so its totals were not recomputed separately"
+        elif plan.aggregations and isinstance(recompute, dict):
             recompute_status = "passed"
             recompute_details = "Independent aggregate totals were compared with the reported result"
-            truncated_grouped_result = bool(plan.group_by and plan.limit and len(rows) >= plan.limit)
+            truncated_grouped_result = bool(plan.group_by and (plan.having or (plan.limit and len(rows) >= plan.limit)))
             if truncated_grouped_result:
                 recompute_status = "not_applicable"
-                warnings.append("Grouped aggregate reconciliation was skipped because the result is limit-truncated")
+                warnings.append("Grouped aggregate reconciliation was skipped because the result leaves out some groups")
             for row in rows:
                 for agg in plan.aggregations:
                     alias = agg.alias or f"{agg.function.lower()}_{agg.column or 'all'}"
@@ -60,7 +66,7 @@ class ResultVerifier:
                     if value is not None and not isinstance(value, (int, float)):
                         recompute_status = "failed"
                         warnings.append(f"Aggregate {alias} is not numeric")
-                    if agg.function.lower() in {"count", "sum"} and value is not None and value < 0:
+                    if agg.function.lower() in {"count", "count_distinct", "count_nonzero"} and value is not None and value < 0:
                         recompute_status = "failed"
                         warnings.append(f"Negative aggregate detected on {alias}: {value}")
                     is_distinct_agg = getattr(agg, "distinct", False) or agg.function.lower() in {"count_distinct", "distinct_count"}
@@ -70,7 +76,7 @@ class ResultVerifier:
                         if values and overall is not None:
                             function = agg.function.lower()
                             expected = sum(values) if function in {"count", "sum"} else (min(values) if function == "min" else max(values))
-                            if abs(expected - overall) > 1e-6:
+                            if not math.isclose(expected, overall, rel_tol=1e-9, abs_tol=1e-6):
                                 recompute_status = "failed"
                                 warnings.append(f"Grouped {function} values do not reconcile for {alias}")
                     if plan.group_by and not truncated_grouped_result and agg.function.lower() == "avg":
@@ -150,6 +156,16 @@ class ResultVerifier:
             semantic_ok = False
             failure_reason = "Arithmetic recomputation mismatch with independent calculation"
 
+        # 5. Every column or breakdown the question names must appear in the query
+        gap = find_gap(
+            plan.question or "",
+            plan,
+            [files_map[ds.file_id].schema_profile for ds in plan.datasets if files_map.get(ds.file_id)],
+        )
+        if semantic_ok and gap:
+            semantic_ok = False
+            failure_reason = gap
+
         resolved_bindings = getattr(plan, "resolved_bindings", None) or []
         date_binding = next((b for b in resolved_bindings if b.get("concept") == "date_column"), None)
         temporal_window = resolve_temporal_window(plan.question)
@@ -200,8 +216,10 @@ class ResultVerifier:
         metric_binding = next((b for b in resolved_bindings if b.get("concept") == "metric"), None)
         generic_amount = bool(re.search(r"\bamount\b", q))
         has_measure = bool(measure_aggregates) or sql_measure_aggregate
-        metric_ok = not metric_requested or count_requested or has_measure
-        if metric_ok and metric_requested and not count_requested:
+        # A list of records shows its measures as they are, so nothing has to be aggregated.
+        lists_records = not plan.aggregations and not plan.group_by and not plan.sql_query
+        metric_ok = not metric_requested or count_requested or has_measure or lists_records
+        if metric_ok and metric_requested and not count_requested and not lists_records:
             if metric_binding:
                 metric_ok = (
                     any(agg.column == metric_binding.get("binding") for agg in measure_aggregates)
@@ -253,25 +271,52 @@ class ResultVerifier:
             )) or any(t in q_lower for t in ["record type", "record types", "har record type", "kaun kaun se record types"])
             
             if not is_entire_dataset and not is_cross_family:
-                expected_family = None
+                name_matches = []
+                measure_matches = []
                 for fam in record_families:
                     fname = fam["family"].lower()
+                    n_a_cols_lower = {c.lower() for c in fam.get("mostly_not_applicable_columns", [])}
+                    col_roles_lower = {str(k).lower(): v for k, v in (fam.get("column_roles") or {}).items()}
                     active_cols_lower = [c.lower() for c in fam.get("active_columns", [])]
-                    n_a_cols_lower = [c.lower() for c in fam.get("mostly_not_applicable_columns", [])]
-                    
+
                     fam_concepts = [w for w in fname.split() if len(w) > 3]
-                    fam_measure_match = any(c in q_lower for c in active_cols_lower if fam.get("column_roles", {}).get(c, "") in ("measure", "sparse_measure") and c not in n_a_cols_lower)
+                    fam_measure_match = any(
+                        c in q_lower
+                        for c in active_cols_lower
+                        if col_roles_lower.get(c, "") in ("measure", "sparse_measure") and c not in n_a_cols_lower
+                    )
                     fam_name_match = any(w in q_lower for w in fam_concepts)
                     if "transaction" in fname and any(w in q_lower for w in ["transaction", "transactions", "debit", "credit"]):
                         fam_name_match = True
                     if ("incident" in fname or "dlp" in fname) and any(w in q_lower for w in ["incident", "incidents", "dlp", "security"]):
                         fam_name_match = True
-                        
-                    if fam_measure_match or fam_name_match:
-                        expected_family = fam
-                        break
+
+                    if fam_name_match:
+                        name_matches.append(fam)
+                    elif fam_measure_match:
+                        measure_matches.append(fam)
+
+                # Only require a family restriction when the query uniquely targets one family.
+                expected_family = (
+                    name_matches[0]
+                    if len(name_matches) == 1
+                    else (measure_matches[0] if not name_matches and len(measure_matches) == 1 else None)
+                )
 
                 if expected_family:
+                    # If matched solely by measure column (e.g. annual_salary) and the plan uses
+                    # column-scoped aggregates without COUNT(*), SQL naturally excludes NULLs.
+                    matched_only_by_measure = not name_matches and bool(measure_matches)
+                    column_only_aggs = bool(plan.aggregations) and all(a.column != "*" for a in plan.aggregations)
+                    other_families_all_null = False
+                    if matched_only_by_measure and column_only_aggs:
+                        agg_cols = [a.column for a in plan.aggregations]
+                        other_families_all_null = all(
+                            all((fam.get("column_null_rate") or {}).get(col, 0.0) >= 0.99 for col in agg_cols)
+                            for fam in record_families
+                            if fam.get("family") != expected_family.get("family")
+                        )
+
                     disc_col = expected_family.get("discriminator", {}).get("column", "").lower()
                     disc_val = str(expected_family.get("discriminator", {}).get("value", "")).lower()
                     has_family_filter = any(
@@ -279,13 +324,13 @@ class ResultVerifier:
                         and (f.operator == "is_not_null" or (disc_val and str(f.value).lower() == disc_val))
                         for f in plan.filters
                     )
-                    if not has_family_filter and plan.record_family != expected_family["family"]:
+                    if not has_family_filter and plan.record_family != expected_family["family"] and not other_families_all_null:
                         family_scope_ok = False
                         failure_reason = "RECORD_FAMILY_SCOPE_MISMATCH"
                         family_scope_details = f"RECORD_FAMILY_SCOPE_MISMATCH: Query targets concepts for '{expected_family['family']}', but plan omitted the record family scope restriction."
                         warnings.append(family_scope_details)
                     else:
-                        family_scope_details = f"Verified query scope is restricted to logical record family '{expected_family['family']}'"
+                        family_scope_details = f"Verified query scope is consistent with logical record family '{expected_family['family']}'"
 
         checks.append({
             "gate": "V7_FAMILY_SCOPE",

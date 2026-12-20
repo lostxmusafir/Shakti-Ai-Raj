@@ -22,6 +22,7 @@ class AnalysisRun(BaseModel):
     result: Optional[Dict[str, Any]] = Field(default_factory=dict)
     verification: Optional[Dict[str, Any]] = Field(default_factory=dict)
     provenance: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    activity: List[Dict[str, Any]] = Field(default_factory=list)  # steps shown to the user
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     completed_at: Optional[datetime] = None

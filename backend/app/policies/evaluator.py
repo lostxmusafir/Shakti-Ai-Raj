@@ -16,7 +16,8 @@ class PolicyEvaluator:
             if file_path.endswith(".csv"):
                 df = pl.read_csv(file_path, ignore_errors=True)
             else:
-                df = pl.read_excel(file_path)
+                from app.analysis.excel.workbook import read_excel_dataframe
+                df = read_excel_dataframe(file_path)
         except Exception as e:
             return {
                 "error": f"Failed to read file for policy evaluation: {e}",

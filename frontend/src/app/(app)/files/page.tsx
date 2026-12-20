@@ -1,0 +1,136 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronDown, MessageSquareText, Trash2, Upload } from "lucide-react";
+import type { StoredFile } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { formatBytes, formatNumber, plural } from "@/lib/format";
+import { PageFrame } from "@/components/app/PageFrame";
+import { ACCEPTED_FILES, messageOf, useWorkspace } from "@/components/app/workspace";
+import { DropZone, UploadList } from "@/components/chat/Composer";
+import { ColumnList } from "@/components/ColumnList";
+import { ConfirmDialog } from "@/components/ui";
+
+const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+function FileRow({ file }: { file: StoredFile }) {
+  const router = useRouter();
+  const { deleteFile, toast } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const profile = file.schema_profile;
+  const broken = file.status === "error";
+  const columns = profile?.columns ?? [];
+  const cells = (profile?.row_count ?? 0) * columns.length;
+  const empty = columns.reduce((sum, column) => sum + column.null_count, 0);
+  const share = cells ? (empty / cells) * 100 : 0;
+
+  return (
+    <li className="bg-sheet">
+      <div className="flex items-center gap-1 pr-2 hover:bg-band/50 sm:gap-2 sm:pr-3">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 text-left">
+          <ChevronDown className={cn("size-4 shrink-0 text-faint transition-transform", !open && "-rotate-90")} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[17px] font-medium">{file.original_name}</span>
+            <span className={cn("figure block text-[15px]", broken ? "text-alert" : "text-soft")}>
+              {broken ? "This file could not be read" : `${plural(profile?.row_count ?? 0, "row")}, ${plural(columns.length, "column")}`}
+            </span>
+          </span>
+          <span className="figure hidden w-24 text-right text-[15px] text-soft sm:block">{formatBytes(file.size_bytes)}</span>
+          <span className="hidden w-32 text-right text-[15px] text-soft md:block">{dateText(file.created_at)}</span>
+        </button>
+        {broken ? null : (
+          <Link href={`/chat?file=${file.id}`} className="btn btn-quiet px-3">
+            <MessageSquareText className="size-4" /> Ask
+          </Link>
+        )}
+        <button type="button" className="icon-btn hover:text-alert" aria-label={`Delete ${file.original_name}`} title="Delete file" onClick={() => setConfirming(true)}>
+          <Trash2 className="size-4" />
+        </button>
+      </div>
+      {open ? (
+        <div className="border-t border-rule">
+          {cells ? (
+            <p className="border-b border-rule px-4 py-3 text-soft">
+              {empty
+                ? `${plural(empty, "empty cell")}, ${share < 0.1 ? "under 0.1" : share.toFixed(1)}% of the file.`
+                : "Every cell is filled in."}
+              {(profile?.sheets?.length ?? 0) > 1 ? ` ${formatNumber(profile!.sheets!.length)} sheets: ${profile!.sheets!.join(", ")}.` : ""}
+            </p>
+          ) : null}
+          <ColumnList file={file} onAsk={broken ? undefined : (question) => router.push(`/chat?file=${file.id}&q=${encodeURIComponent(question)}`)} />
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={confirming}
+        title="Delete this file?"
+        body={`“${file.original_name}” will be removed for good. Answers already given stay in your chats.`}
+        action="Delete file"
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          try {
+            await deleteFile(file.id);
+            toast("File deleted");
+          } catch (err) {
+            toast(messageOf(err, "The file was not deleted."), "bad");
+            setConfirming(false);
+          }
+        }}
+      />
+    </li>
+  );
+}
+
+export default function FilesPage() {
+  const { files, uploadFiles } = useWorkspace();
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const shown = files.filter((file) => file.original_name.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <DropZone onFiles={(incoming) => void uploadFiles(incoming)} className="h-full overflow-y-auto">
+      <PageFrame
+        title="Data"
+        intro="Your files, and what’s in each column. Open one to check it before you ask."
+        action={
+          <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
+            <Upload className="size-4" /> Upload files
+          </button>
+        }
+      >
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ACCEPTED_FILES}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Upload files"
+          onChange={(event) => {
+            void uploadFiles([...(event.target.files ?? [])]);
+            event.target.value = "";
+          }}
+        />
+        <UploadList className="mb-4" />
+        {files.length > 5 ? (
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a file" aria-label="Find a file" className="field mb-4 max-w-xs" />
+        ) : null}
+        {files.length ? (
+          <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule">
+            {shown.map((file) => (
+              <FileRow key={file.id} file={file} />
+            ))}
+          </ul>
+        ) : (
+          <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-start gap-1 rounded-lg border-2 border-dashed border-brand/50 bg-sheet px-6 py-12 text-left hover:border-brand">
+            <span className="text-xl font-medium">Add your first file</span>
+            <span className="text-soft">Drop it here or choose one. CSV, Excel or Parquet, up to 50 MB.</span>
+          </button>
+        )}
+        {files.length && !shown.length ? <p className="text-soft">No file matches “{query.trim()}”.</p> : null}
+      </PageFrame>
+    </DropZone>
+  );
+}
