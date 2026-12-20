@@ -50,3 +50,14 @@ def test_rule_can_compare_against_another_column(tmp_path):
     assert result["total_violations"] == 1
     assert result["evidence_rows"] == [2]
     assert any(r.get("status") == "skipped" for r in result["rule_summaries"])
+
+
+def test_policy_visibility_follows_unit_assignment():
+    from app.policies.service import PolicyService
+
+    scoped = Policy(policy_code="X-1", title="t", department="d", version=1, unit_ids=["unit_a"], rules=[])
+    everywhere = Policy(policy_code="X-2", title="t", department="d", version=1, unit_ids=["global"], rules=[])
+    assert PolicyService.is_visible_to_unit(scoped, "unit_a")
+    assert not PolicyService.is_visible_to_unit(scoped, "unit_b")
+    assert PolicyService.is_visible_to_unit(everywhere, "unit_b")
+    assert PolicyService.is_visible_to_unit(scoped, "global")

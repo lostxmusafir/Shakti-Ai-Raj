@@ -59,6 +59,13 @@ class PolicyService:
             await self.policy_repo.create(p1)
             await self.policy_repo.create(p2)
 
+    @staticmethod
+    def is_visible_to_unit(policy: Policy, unit_id: Optional[str]) -> bool:
+        """A policy assigned to specific units is hidden from other units; global ones are for everyone."""
+        if not unit_id or unit_id in ["global", "all"]:
+            return True
+        return not policy.unit_ids or "global" in policy.unit_ids or unit_id in policy.unit_ids
+
     async def list_policies(
         self,
         unit_id: Optional[str] = None,
@@ -69,9 +76,8 @@ class PolicyService:
         for p in all_policies:
             if not include_drafts and p.status in ["draft", "archived"]:
                 continue
-            if unit_id and unit_id not in ["global", "all"]:
-                if p.unit_ids and "global" not in p.unit_ids and unit_id not in p.unit_ids:
-                    continue
+            if not self.is_visible_to_unit(p, unit_id):
+                continue
             filtered.append(p)
         return filtered
 

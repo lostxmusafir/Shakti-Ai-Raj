@@ -17,6 +17,7 @@ async def list_policies(user: User = Depends(get_current_active_user)):
 async def get_policy(policy_code: str, user: User = Depends(get_current_active_user)):
     include_drafts = (user.role in ["tech_admin", "super_admin"])
     policy = await policy_service.get_by_code(policy_code, include_drafts=include_drafts)
-    if not policy:
+    # Same unit rule as the list, so a code cannot be guessed to read another unit's policy.
+    if not policy or not policy_service.is_visible_to_unit(policy, user.unit_id):
         raise NotFoundError("Policy", policy_code)
     return policy

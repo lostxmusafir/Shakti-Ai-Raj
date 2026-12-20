@@ -52,6 +52,10 @@ async def test_login_rate_limit_returns_standard_headers(monkeypatch):
     monkeypatch.setattr(settings, "RATE_LIMIT_LOGIN_PER_MINUTE", 1)
     monkeypatch.setattr(MongoDBManager, "is_mock", True)
     rate_limit_service._local.clear()
+    # Fixed windows: freeze the clock so both requests land in one window even near a minute boundary.
+    from app.core import rate_limit as rate_limit_module
+    frozen = 1_800_000_030
+    monkeypatch.setattr(rate_limit_module.time, "time", lambda: frozen)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         first = await ac.post(
