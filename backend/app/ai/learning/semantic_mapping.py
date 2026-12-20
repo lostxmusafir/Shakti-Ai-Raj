@@ -20,6 +20,12 @@ class SemanticResolution(BaseModel):
     clarification_message: Optional[str] = None
 
 
+def _asked_top(question: str, default: int = 5) -> int:
+    """The N in "top N", or the default when the question names none."""
+    match = re.search(r"\btop\s+(\d{1,3})\b", question)
+    return int(match.group(1)) if match else default
+
+
 class SemanticMapper:
     """
     Maps natural language questions in English, Hindi, and Hinglish
@@ -795,7 +801,7 @@ class SemanticMapper:
             if any(term in q_norm for term in ("top", "highest")):
                 filters.append({"column": debit_col, "operator": "greater_than", "value": 0})
                 group_by = [debit_col]
-                sort = {"column": debit_col, "ascending": False, "limit": 5}
+                sort = {"column": debit_col, "ascending": False, "limit": _asked_top(q_norm)}
                 intent = "top_n"
                 result_shape = "ranked_rows"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):
@@ -830,7 +836,7 @@ class SemanticMapper:
             if any(term in q_norm for term in ("top", "highest")):
                 filters.append({"column": debit_col, "operator": "greater_than", "value": 0})
                 group_by = [debit_col]
-                sort = {"column": debit_col, "ascending": False, "limit": 5}
+                sort = {"column": debit_col, "ascending": False, "limit": _asked_top(q_norm)}
                 intent = "top_n"
                 result_shape = "ranked_rows"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):

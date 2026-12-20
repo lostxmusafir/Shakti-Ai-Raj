@@ -21,3 +21,9 @@ def test_a_named_column_beats_the_generic_who_mapping():
 def test_who_words_inside_other_words_are_not_a_who_question():
     result = SemanticMapper.resolve_semantics("whole city wise count", COLUMNS, PROFILE)
     assert "CustomerID" not in result.suggested_group_by
+
+
+def test_top_debit_honours_the_number_asked():
+    for n in (3, 10):
+        result = SemanticMapper.resolve_semantics(f"top {n} debit", COLUMNS, PROFILE)
+        assert result.suggested_sort["limit"] == n
