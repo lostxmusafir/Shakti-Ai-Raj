@@ -73,7 +73,8 @@ def entry_count_plan(question: str, file_ids: List[str], files_map: Dict[str, St
                 col_id = escape_identifier(disc.get("column", "Record Type"))
                 val = disc.get("value")
                 if val is not None:
-                    where_clause = f" WHERE {col_id} = '{val}'"
+                    literal = str(val).replace("'", "''")
+                    where_clause = f" WHERE {col_id} = '{literal}'"
                     filters.append(Condition(column=disc.get("column", "Record Type"), operator="equals", value=val))
                 elif disc.get("operator") == "is_not_null":
                     where_clause = f" WHERE {col_id} IS NOT NULL"
