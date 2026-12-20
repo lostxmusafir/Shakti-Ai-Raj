@@ -1,3 +1,4 @@
+import logging
 import os
 import threading
 import time
@@ -9,7 +10,10 @@ from app.ai.planning.schemas import AnalysisPlan, DatasetRef
 from app.analysis.execution.compiler import QueryCompiler
 from app.analysis.execution.compiler import escape_identifier
 from app.analysis.execution.sanitizer import SQLSanitizer
+from app.core.config import settings
 from app.models.file import StoredFile
+
+logger = logging.getLogger(__name__)
 
 MAX_RESULT_ROWS = 10_000
 STATEMENT_TIMEOUT_SECONDS = 30.0
@@ -81,7 +85,8 @@ class DuckDBEngine:
                 col_info = con.execute(f'PRAGMA table_info("{primary_alias}")').fetchall()
                 col_names_lower = {c[1].lower() for c in col_info}
                 
-                if "destination" in col_names_lower and "incident time" in col_names_lower:
+                # The incident-log helper views are tied to one sample dataset, so they stay behind the legacy flag.
+                if settings.ENABLE_LEGACY_SHORTCUTS and "destination" in col_names_lower and "incident time" in col_names_lower:
                     dom_len = 18
                     dom_str = "@nexusdynamics.com"
                     try:
@@ -134,7 +139,9 @@ class DuckDBEngine:
             return con
         except Exception as e:
             con.close()
-            raise ExecutionError(f"The data could not be loaded: {e}")
+            # The parser message can quote server paths, so keep it in the log only.
+            logger.warning("Could not load datasets into DuckDB: %s", e, exc_info=True)
+            raise ExecutionError("The data could not be loaded. Check that the file still opens correctly.") from e
 
     @staticmethod
     def execute(
