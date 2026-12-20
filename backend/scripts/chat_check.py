@@ -64,7 +64,7 @@ def _wait_reply(token: str, chat_id: str, expected_count: int) -> dict:
 
 
 def main() -> int:
-    email = f"chatcheck_{int(time.time())}@example.local"
+    email = f"chatcheck_{int(time.time())}@example.com"
     password = os.environ.get("CHAT_CHECK_PASSWORD", "ThrowawayPass123!")
     _req("POST", "/api/v1/auth/register", body={"email": email, "password": password, "name": "Chat Check"})
     login = _req("POST", "/api/v1/auth/login", body={"email": email, "password": password})

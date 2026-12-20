@@ -1,113 +1,132 @@
 {
-  "baseline": "44fe564d5299707edb0e19e6ac88b14c00725334",
+  "baseline": "09e9c96bbd805e106e9027880790b489ab9d0901",
   "target_code_commits": [
-    "5cfe068",
-    "8f04f57",
-    "03eeec8"
+    "a222b3e",
+    "8df6f0f",
+    "ec7a444",
+    "23a4215",
+    "a137b1a",
+    "f0c450f",
+    "54bc04d",
+    "f7bd6dd"
   ],
   "files_added": [
-    "backend/app/ai/orchestration/followup.py",
-    "backend/app/ai/orchestration/identity.py",
-    "backend/tests/test_followup.py",
-    "backend/tests/test_identity.py"
+    ".env.production.example",
+    "backend/Dockerfile",
+    "backend/app/ai/orchestration/answering.py",
+    "backend/app/ai/orchestration/handlers/__init__.py",
+    "backend/app/ai/orchestration/handlers/data_analysis.py",
+    "backend/app/ai/orchestration/handlers/data_inspection.py",
+    "backend/app/ai/orchestration/handlers/general_chat.py",
+    "backend/app/ai/orchestration/handlers/policy.py",
+    "backend/app/ai/orchestration/planning_flow.py",
+    "backend/app/ai/planning/legacy_shortcuts.py",
+    "backend/scripts/chat_check.py",
+    "backend/tests/eval/__init__.py",
+    "backend/tests/eval/synthetic_data.py",
+    "backend/tests/eval/test_synthetic_eval.py",
+    "backend/tests/test_answer_limits.py",
+    "backend/tests/test_plan_shortcuts.py",
+    "docker-compose.yml",
+    "frontend/Dockerfile",
+    "frontend/public/samples/sample_sales.csv",
+    "frontend/src/app/(app)/dashboard/page.tsx",
+    "frontend/src/lib/brand.ts",
+    "frontend/src/lib/export.ts",
+    "frontend/src/lib/features.test.mjs",
+    "frontend/src/lib/i18n.ts",
+    "frontend/src/lib/pins.ts",
+    "frontend/src/lib/useBrand.ts"
   ],
   "files_modified": [
-    "backend/app/ai/learning/__init__.py",
-    "backend/app/ai/learning/continuous_runner.py",
-    "backend/app/ai/orchestration/ambiguity.py",
-    "backend/app/ai/orchestration/langgraph_workflow.py",
+    ".github/workflows/verify.yml",
+    "MASTER_PLAN.md",
+    "README.md",
+    "UNIVERSAL_AI_ANALYST_IMPLEMENTATION_PLAN.md",
+    "backend/app/ai/orchestration/context.py",
+    "backend/app/ai/orchestration/followup.py",
     "backend/app/ai/orchestration/orchestrator.py",
-    "backend/app/ai/orchestration/wording.py",
-    "backend/app/ai/planning/conditions.py",
-    "backend/app/ai/planning/coverage.py",
-    "backend/app/analysis/excel/workbook.py",
+    "backend/app/ai/skills/data-analysis-with-duckdb/SKILL.md",
+    "backend/app/analysis/execution/duckdb_engine.py",
+    "backend/app/api/v1/routes/chats.py",
+    "backend/app/api/v1/routes/files.py",
+    "backend/app/api/v1/routes/health.py",
+    "backend/app/core/config.py",
+    "backend/app/learning/acquisition.py",
     "backend/app/main.py",
-    "backend/scripts/generate_architecture_report.py",
-    "backend/tests/test_answer_tidy.py",
+    "backend/app/schemas/chat.py",
+    "backend/tests/test_duckdb_analysis_skill.py",
+    "backend/tests/test_followup.py",
+    "backend/tests/test_identity.py",
     "backend/tests/test_live_activity.py",
-    "backend/tests/test_microsoft_excel_skill.py",
-    "backend/tests/test_stated_conditions.py",
-    "frontend/scripts/verify_ui_edge.mjs",
+    "backend/tests/test_production_hardening.py",
+    "backend/tests/test_security_and_negative.py",
+    "docs/UNIVERSAL_AI_ANALYST_COMPLETE_SYSTEM_ARCHITECTURE.md",
+    "frontend/package.json",
+    "frontend/src/app/(app)/account/page.tsx",
+    "frontend/src/app/(app)/files/page.tsx",
     "frontend/src/app/(app)/layout.tsx",
     "frontend/src/app/layout.tsx",
     "frontend/src/app/login/page.tsx",
     "frontend/src/app/page.tsx",
     "frontend/src/components/app/AppSidebar.tsx",
+    "frontend/src/components/chat/Answer.tsx",
+    "frontend/src/components/chat/Chart.tsx",
     "frontend/src/components/chat/Thread.tsx",
+    "frontend/src/components/chat/WorkingSheet.tsx",
+    "frontend/src/components/chat/useThread.ts",
     "frontend/src/lib/api.ts",
-    "frontend/src/lib/format.ts"
+    "packages/contracts/schema.json",
+    "start.bat",
+    "start.ps1",
+    "stop.bat",
+    "stop.ps1"
   ],
   "files_deleted_from_main": 0,
+  "dead_code_removed": [
+    {
+      "what": "First duplicate definition of AnalysisOrchestrator._entry_count_plan (former orchestrator.py lines 215-235)",
+      "why": "Shadowed unconditionally by the second _entry_count_plan definition immediately below it; completely unreachable dead code.",
+      "proof": "Python class namespace keeps only the second definition; all tests including test_debit_credit_entries.py and test_plan_shortcuts.py pass."
+    }
+  ],
   "production_behavior_affected": [
-    "follow-up question rewriting before intent routing",
-    "row-listing plan for empty-value questions",
-    "keyword shortcut plans now pass the coverage check",
-    "unverified answers carry a caution line",
-    "greeting survives a slow AI service",
-    "identity answers (Zydrakon AI, Raj Patil)",
-    "product renamed in UI, logs and prompts"
+    "GET /api/v1/health exposes brand {name, creator} from identity.py and services.last_provider",
+    "Legacy dataset-specific shortcuts isolated into legacy_shortcuts.py behind ENABLE_LEGACY_SHORTCUTS (default True)",
+    "AnalysisOrchestrator split into planning_flow.py, answering.py, and handlers/ while keeping all monkeypatch targets",
+    "Follow-up rewriter passes compact previous plan, verifies rewrites deterministically, retries once, and exposes Understood as + Not what I meant with skip_rewrite",
+    "Frontend stops persisting bearer tokens in localStorage/sessionStorage and relies on httpOnly SameSite=Lax cookie + CSRF header",
+    "Startup sweeps stranded in-progress analysis runs to failed; background analyses bounded by semaphore and timeout",
+    "DuckDB enforces MAX_RESULT_ROWS=10000 and STATEMENT_TIMEOUT_SECONDS=30.0",
+    "Uploads sanitize filenames and validate magic bytes / xlsx zip-bomb ratio",
+    "Unverified answers drop bold emphasis on figures in the narrative",
+    "Frontend adds bar/line/pie chart controls with top-N slider, Excel XML/Markdown/PDF export, /dashboard pinned query plans, i18n dictionary, and synthetic sample_sales.csv",
+    "Request-id middleware (X-Request-ID), /metrics Prometheus endpoint, Dockerfiles, docker-compose.yml, .env.production.example, updated CI workflow and README"
   ],
-  "existing_tests_impacted": [
-    "test_live_activity (failed-run test now simulates a failure inside general chat)",
-    "test_answer_tidy",
-    "test_microsoft_excel_skill (flat missing-value rows)",
-    "test_stated_conditions"
+  "experimental_files_excluded": [
+    "data/benchmark/public/* (stays on test-raj; test_accuracy_30.py and test_golden_evaluation.py remain ignored in CI)"
   ],
-  "experimental_files_excluded": [],
   "known_risks": [
-    "follow-up rewrite depends on the model and can miss",
-    "13 benchmark tests need data/benchmark/public which is not in main (pre-existing)"
+    "ENABLE_LEGACY_SHORTCUTS remains True by default because 6 existing tests (test_debit_credit_entries, test_nexus_10_qa, test_planner_completion_regressions) fail in offline/mock mode when disabled.",
+    "Browser UI Playwright/Edge smoke script and live real-Mistral 15-question eval were not executed in this session (live verification used AI_PROVIDER=mock on :8001).",
+    "Changes are committed locally on main ahead of origin/main; user should review before pushing."
   ],
   "verification": {
-    "backend": "312 passed, 2 skipped (benchmark files ignored)",
-    "frontend": "tsc 0, eslint 0, 19/19 tests, build ok"
+    "backend": "369 passed, 3 skipped (benchmark files ignored; live Mistral eval skipped unless RUN_LIVE_EVAL=1)",
+    "frontend": "tsc 0 errors, eslint 0 errors, 22/22 tests passed, next build clean (10 routes including /dashboard)",
+    "live_api_8001": "health/brand, X-Request-ID, /metrics, httpOnly cookie + CSRF 403/200, and 6-turn chat_check.py passed"
   },
   "previous_audit": {
-    "baseline": "b88effef00aa8109b10219236c038c8fabf6acc9",
+    "baseline": "44fe564d5299707edb0e19e6ac88b14c00725334",
     "target_code_commits": [
-      "08af038"
-    ],
-    "files_added": [
-      ".github/workflows/verify.yml",
-      "backend/app/core/rate_limit.py",
-      "backend/tests/test_production_hardening.py"
-    ],
-    "files_modified": [
-      ".env.example",
-      "backend/app/ai/orchestration/orchestrator.py",
-      "backend/app/api/v1/routes/analysis.py",
-      "backend/app/api/v1/routes/auth.py",
-      "backend/app/api/v1/routes/chats.py",
-      "backend/app/api/v1/routes/files.py",
-      "backend/app/core/config.py",
-      "backend/app/core/exceptions.py",
-      "backend/app/db/mongodb.py",
-      "backend/app/main.py",
-      "backend/app/schemas/analysis.py",
-      "backend/tests/conftest.py"
+      "5cfe068",
+      "8f04f57",
+      "03eeec8"
     ],
     "files_deleted_from_main": 0,
-    "production_behavior_affected": [
-      "production startup rejects mock database and default secrets",
-      "production MongoDB connection failures no longer fall back to mock storage",
-      "login, upload, and analysis endpoints support configurable rate limits",
-      "failed background analyses expose safe status and request references",
-      "GitHub Actions runs deterministic backend and frontend verification gates"
-    ],
-    "existing_tests_impacted": [
-      "backend fixture resolution is stable from repository root or backend directory",
-      "new production configuration, rate-limit, and failure-visibility tests"
-    ],
-    "experimental_files_excluded": [
-      "data/benchmark/golden/golden_examples_300.json",
-      "backend/eval/phase2/**",
-      "data/benchmark/reports/**",
-      "data/langgraph_checkpoints.sqlite*",
-      ".playwright-mcp/**"
-    ],
-    "known_risks": [
-      "Production must provide MongoDB, explicit CORS origins, strong JWT/admin secrets, and rate limiting enabled.",
-      "Object-storage migration and provider key rotation remain intentionally out of scope."
-    ]
+    "verification": {
+      "backend": "312 passed, 2 skipped (benchmark files ignored)",
+      "frontend": "tsc 0, eslint 0, 19/19 tests, build ok"
+    }
   }
 }
