@@ -86,7 +86,7 @@ cd frontend; npx tsc --noEmit; npx eslint src; npm test; npx next build
 
 ## Observability
 
-- `GET /api/v1/health` — database status, brand (`identity.py`), active provider, and `last_provider`.
+- `GET /api/v1/health` — status, brand (`identity.py`) and whether the database is connected. Signed-in callers also get the database engine, active provider and `last_provider`.
 - `GET /metrics` — Prometheus text counters for HTTP requests and analysis run/verification status.
 - Every response includes an `X-Request-ID` header.
 

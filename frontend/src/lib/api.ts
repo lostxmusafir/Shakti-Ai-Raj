@@ -67,8 +67,9 @@ export interface ActivityStep {
 export interface HealthStatus {
   status: string;
   brand?: { name: string; creator: string };
-  database: { connected: boolean; engine: string };
-  services: { analysis_engine: string; orchestration: string; ai_provider: string; last_provider?: string | null };
+  database: { connected: boolean; engine?: string };
+  /** Only sent to signed-in people. */
+  services?: { analysis_engine: string; orchestration: string; ai_provider: string; last_provider?: string | null };
 }
 
 export interface ChatMessage {

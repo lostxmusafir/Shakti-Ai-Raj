@@ -7,12 +7,19 @@ from app.policies.service import policy_service
 
 @pytest.mark.asyncio
 async def test_health_endpoint():
+    await auth_service.ensure_seed_admin()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        resp = await ac.get("/api/v1/health")
+        login = await ac.post("/api/v1/auth/login", json={
+            "email": settings.SEED_ADMIN_EMAIL,
+            "password": settings.SEED_ADMIN_PASSWORD,
+        })
+        token = login.json()["access_token"]
+        resp = await ac.get("/api/v1/health", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] in ["healthy", "degraded"]
         assert "database" in data
+        # Signed-in people also see which services run behind the app.
         assert "analysis_engine" in data["services"]
 
 @pytest.mark.asyncio
@@ -61,3 +68,12 @@ async def test_chats_and_messages_flow():
         assert msg_resp.status_code == 200
         assert "analysis_id" in msg_resp.json()
         assert msg_resp.json()["status"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_health_hides_provider_details_from_anonymous_callers():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        data = (await ac.get("/api/v1/health")).json()
+    assert data["brand"]["name"]
+    assert "services" not in data
+    assert "engine" not in data["database"]

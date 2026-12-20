@@ -58,7 +58,7 @@ export default function AccountPage() {
   }, []);
 
   if (!user) return null;
-  const provider = health?.services.ai_provider ?? "";
+  const provider = health?.services?.ai_provider ?? "";
   return (
     <div className="h-full overflow-y-auto">
       <PageFrame
@@ -123,7 +123,7 @@ export default function AccountPage() {
                 ["Server", health ? (health.status === "healthy" ? "Running" : health.status) : "Checking"],
                 ["Database", health ? (health.database.connected ? "Connected" : "Not connected") : "Checking"],
                 ["AI model provider", health ? (provider === "mock" ? "Built-in test model" : provider.charAt(0).toUpperCase() + provider.slice(1)) : "Checking"],
-                ["Last provider used", health?.services.last_provider ?? "None yet"],
+                ["Last provider used", health?.services?.last_provider ?? "None yet"],
               ]}
             />
           )}
