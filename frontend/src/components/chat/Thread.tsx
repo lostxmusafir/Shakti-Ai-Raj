@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, CircleAlert, FileSpreadsheet, FileText, PanelRight, Pencil, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, CircleAlert, FileSpreadsheet, FileText, PanelRight, Pencil, Trash2, X } from "lucide-react";
 import type { ChatMessage } from "@/lib/api";
 import { parseAnswer } from "@/lib/answer";
 import { cn } from "@/lib/cn";
@@ -17,7 +18,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { useThread } from "@/components/chat/useThread";
 import { FinishedSheet, LiveSheet, WorkingLine } from "@/components/chat/WorkingSheet";
 import { ColumnList } from "@/components/ColumnList";
-import { ErrorNote } from "@/components/ui";
+import { ConfirmDialog, ErrorNote } from "@/components/ui";
 import { LeafLoader } from "@/components/LeafLoader";
 
 const attached = (message?: ChatMessage) => message?.attachments ?? message?.file_ids ?? [];
@@ -103,12 +104,14 @@ function toMarkdown(title: string, messages: ChatMessage[]): string {
 }
 
 export function Thread({ chatId }: { chatId: string }) {
-  const { chats, files, refreshChats, uploadFiles, toast } = useWorkspace();
+  const router = useRouter();
+  const { chats, files, refreshChats, uploadFiles, deleteChat, toast } = useWorkspace();
   const brand = useBrand();
   const { messages, loading, loadError, run, notice, send, stop, answerInterrupt, retryLoad } = useThread(chatId, refreshChats);
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [panel, setPanel] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -237,6 +240,9 @@ export function Thread({ chatId }: { chatId: string }) {
           >
             <FileText className="size-4" />
           </button>
+          <button type="button" className="icon-btn hover:text-alert" title="Delete this chat" aria-label="Delete this chat" onClick={() => setDeleting(true)}>
+            <Trash2 className="size-4" />
+          </button>
           <button type="button" className={cn("icon-btn", panel && "bg-band text-ink")} title="Data in use" aria-label="Data in use" aria-pressed={panel} onClick={() => setPanel(!panel)}>
             <PanelRight className="size-4" />
           </button>
@@ -362,6 +368,23 @@ export function Thread({ chatId }: { chatId: string }) {
           </aside>
         </>
       ) : null}
+      <ConfirmDialog
+        open={deleting}
+        title="Delete this chat?"
+        body={`“${title}” and its answers will be removed. Your data files stay.`}
+        action="Delete chat"
+        onClose={() => setDeleting(false)}
+        onConfirm={async () => {
+          try {
+            await deleteChat(chatId);
+            toast("Chat deleted");
+            router.push("/chat");
+          } catch (err) {
+            toast(messageOf(err, "The chat was not deleted."), "bad");
+            setDeleting(false);
+          }
+        }}
+      />
     </DropZone>
   );
 }
