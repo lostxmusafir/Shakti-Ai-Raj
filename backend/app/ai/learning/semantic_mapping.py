@@ -804,6 +804,14 @@ class SemanticMapper:
                 sort = {"column": debit_col, "ascending": False, "limit": _asked_top(q_norm)}
                 intent = "top_n"
                 result_shape = "ranked_rows"
+            elif any(term in q_norm for term in ("total", "sum", "amount")) and re.search(r"\b(?:count|entries|kitne|kitni)\b", q_norm):
+                # "total aur count" asks for both numbers, not only the count.
+                aggs = [
+                    {"function": "sum", "column": debit_col, "alias": "total_debit"},
+                    {"function": "count_nonzero", "column": debit_col, "alias": "debit_entries"},
+                ]
+                intent = "scalar_count"
+                result_shape = "two_metrics"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):
                 aggs = [{"function": "sum", "column": debit_col, "alias": "total_debit"}]
                 intent = "scalar_count"
@@ -823,6 +831,14 @@ class SemanticMapper:
                 aggs = [{"function": "avg", "column": credit_col, "alias": "avg_credit"}]
                 intent = "scalar_count"
                 result_shape = "scalar_metric"
+            elif any(term in q_norm for term in ("total", "sum", "amount")) and re.search(r"\b(?:count|entries|kitne|kitni)\b", q_norm):
+                # "total aur count" asks for both numbers, not only the count.
+                aggs = [
+                    {"function": "sum", "column": credit_col, "alias": "total_credit"},
+                    {"function": "count_nonzero", "column": credit_col, "alias": "credit_entries"},
+                ]
+                intent = "scalar_count"
+                result_shape = "two_metrics"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):
                 aggs = [{"function": "sum", "column": credit_col, "alias": "total_credit"}]
                 intent = "scalar_count"
@@ -839,6 +855,14 @@ class SemanticMapper:
                 sort = {"column": debit_col, "ascending": False, "limit": _asked_top(q_norm)}
                 intent = "top_n"
                 result_shape = "ranked_rows"
+            elif any(term in q_norm for term in ("total", "sum", "amount")) and re.search(r"\b(?:count|entries|kitne|kitni)\b", q_norm):
+                # "total aur count" asks for both numbers, not only the count.
+                aggs = [
+                    {"function": "sum", "column": debit_col, "alias": "total_debit"},
+                    {"function": "count_nonzero", "column": debit_col, "alias": "debit_entries"},
+                ]
+                intent = "scalar_count"
+                result_shape = "two_metrics"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):
                 aggs = [{"function": "sum", "column": debit_col, "alias": "total_debit"}]
                 intent = "scalar_count"
@@ -858,6 +882,14 @@ class SemanticMapper:
                 aggs = [{"function": "avg", "column": credit_col, "alias": "avg_credit"}]
                 intent = "scalar_count"
                 result_shape = "scalar_metric"
+            elif any(term in q_norm for term in ("total", "sum", "amount")) and re.search(r"\b(?:count|entries|kitne|kitni)\b", q_norm):
+                # "total aur count" asks for both numbers, not only the count.
+                aggs = [
+                    {"function": "sum", "column": credit_col, "alias": "total_credit"},
+                    {"function": "count_nonzero", "column": credit_col, "alias": "credit_entries"},
+                ]
+                intent = "scalar_count"
+                result_shape = "two_metrics"
             elif any(term in q_norm for term in ("total", "sum", "amount")) and not any(term in q_norm for term in ("count", "entries", "kitne", "kitni")):
                 aggs = [{"function": "sum", "column": credit_col, "alias": "total_credit"}]
                 intent = "scalar_count"

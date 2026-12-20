@@ -27,3 +27,11 @@ def test_top_debit_honours_the_number_asked():
     for n in (3, 10):
         result = SemanticMapper.resolve_semantics(f"top {n} debit", COLUMNS, PROFILE)
         assert result.suggested_sort["limit"] == n
+
+
+def test_total_and_count_returns_both_numbers():
+    result = SemanticMapper.resolve_semantics("debit total aur count", ["Debit", "City"], {
+        "row_count": 10,
+        "columns": [{"name": "Debit", "inferred_type": "float", "role": "measure"}, {"name": "City", "inferred_type": "string", "role": "dimension"}],
+    })
+    assert {a["function"] for a in result.suggested_aggregates} == {"sum", "count_nonzero"}
