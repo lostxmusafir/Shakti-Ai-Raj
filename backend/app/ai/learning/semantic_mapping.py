@@ -270,9 +270,11 @@ class SemanticMapper:
                     if len(word) > 2 and word in q_norm:
                         score += 8.0
 
-                if "transaction" in fname and any(w in q_norm for w in ["transaction", "transactions", "txn", "banking", "payment", "debit", "credit"]):
+                # File-name hints written for two sample datasets stay behind the legacy flag.
+                from app.core.config import settings as _settings
+                if _settings.ENABLE_LEGACY_SHORTCUTS and "transaction" in fname and any(w in q_norm for w in ["transaction", "transactions", "txn", "banking", "payment", "debit", "credit"]):
                     score += 6.0
-                if ("incident" in fname or "dlp" in fname or "security" in fname) and any(w in q_norm for w in ["incident", "incidents", "security", "dlp", "breach", "violation", "email"]):
+                if _settings.ENABLE_LEGACY_SHORTCUTS and ("incident" in fname or "dlp" in fname or "security" in fname) and any(w in q_norm for w in ["incident", "incidents", "security", "dlp", "breach", "violation", "email"]):
                     score += 6.0
 
                 for c in columns:
