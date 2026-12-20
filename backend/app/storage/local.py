@@ -1,9 +1,13 @@
+import logging
 import os
 import uuid
 import hashlib
 from typing import Optional
 from app.core.config import settings
 from app.core.exceptions import AppException
+
+logger = logging.getLogger(__name__)
+
 
 class StorageService:
     def __init__(self, base_dir: str = settings.STORAGE_DIR):
@@ -59,6 +63,8 @@ class StorageService:
                 return True
             return False
         except Exception:
+            # The record may still be removed, so say so: an unlogged failure leaves an orphan file nobody notices.
+            logger.warning("Could not delete stored file %s", os.path.basename(storage_key), exc_info=True)
             return False
 
 storage_service = StorageService()
