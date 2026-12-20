@@ -20,3 +20,13 @@ def test_amount_question_with_kitna_is_a_sum_not_a_row_count():
 
 def test_row_count_questions_still_count():
     assert [a.function for a in _plan("kitne records hain").aggregations] == ["count"]
+
+
+def test_max_and_min_of_a_measure_are_not_sums():
+    assert [a.function for a in _plan("max sales").aggregations] == ["max"]
+    assert [a.function for a in _plan("lowest sales").aggregations] == ["min"]
+    assert [a.function for a in _plan("minimum sales").aggregations] == ["min"]
+
+
+def test_top_n_questions_still_rank_groups():
+    assert _plan("top 3 region by sales").intent == "top_n"

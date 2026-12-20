@@ -319,6 +319,7 @@ class QuestionEngine:
             self._rule_group_count,
             self._rule_top_bottom_count,
             self._rule_distinct,
+            self._rule_scalar_extreme,
             self._rule_scalar_average,
             self._rule_scalar_sum,
             self._rule_scalar_count,
@@ -927,6 +928,27 @@ class QuestionEngine:
                 return interp
         interp.intent = "distinct_count"
         interp.aggregations = [("count_distinct", target.name, None, "distinct_count")]
+        interp.limit = 1
+        return interp
+
+    def _rule_scalar_extreme(self, interp, text, tokens) -> Optional[Interpretation]:
+        """"max quantity", "lowest sales": one number, the largest or smallest value of a measure."""
+        highest = tokens & {"max", "maximum", "highest", "largest", "biggest"}
+        lowest = tokens & {"min", "minimum", "lowest", "smallest"}
+        if bool(highest) == bool(lowest) or re.search(r"\d", text):
+            return None
+        if self._has_unresolved_filter_hint(text):
+            return None
+        measure, score = self.schema.find_column(text, roles=("measure",))
+        if measure is None or score < 0.6:
+            return None
+        # A named grouping column means the question ranks groups, which other rules own.
+        dimension, dim_score = self.schema.find_column(text, roles=("dimension",))
+        if dimension is not None and dim_score >= 0.6:
+            return None
+        func = "max" if highest else "min"
+        interp.intent = "scalar_metric"
+        interp.aggregations = [(func, measure.name, None, f"{func}_value")]
         interp.limit = 1
         return interp
 
