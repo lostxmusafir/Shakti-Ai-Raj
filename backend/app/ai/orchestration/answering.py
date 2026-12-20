@@ -109,6 +109,9 @@ def _deterministic_fallback_answer(
             v_str = f"{v:,}" if isinstance(v, (int, float)) else str(v)
             parts.append(f"{k_clean}: **{v_str}**")
         return "; ".join(parts) + "."
+    if len(r0) > 1 and row_count == 1 and not validated_plan.group_by and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in r0.values()):
+        # One row with several figures: every figure is part of the answer.
+        return "; ".join(f"{k.replace('_', ' ').title()}: **{format_cell(v)}**" for k, v in r0.items()) + "."
     if validated_plan.result_shape == "scalar_metric" or (
         len(r0) == 1
         and not validated_plan.group_by

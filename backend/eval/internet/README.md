@@ -1,6 +1,6 @@
 # Blind public-internet dataset evaluation
 
-This package scores the Universal AI Analyst against **30 independently published
+This package scores the Zydrakon AI against **30 independently published
 datasets** and **180 natural-language questions**, without adding any
 dataset-specific production code.
 

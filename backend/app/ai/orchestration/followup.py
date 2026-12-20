@@ -58,6 +58,8 @@ def compact_plan(plan: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not isinstance(plan, dict) or not plan:
         return None
     out: Dict[str, Any] = {}
+    if plan.get("question"):
+        out["previous_question"] = str(plan["question"])[:300]
     measures = [
         f"{agg.get('function', '')}({agg.get('column', '*')})"
         for agg in (plan.get("aggregations") or [])
@@ -81,6 +83,7 @@ def compact_plan(plan: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         out["conditions"] = conditions
     if period:
         out["period"] = period
+    # A plan that only records its question (a row listing) is still worth showing.
     return out or None
 
 

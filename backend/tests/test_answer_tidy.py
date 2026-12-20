@@ -42,3 +42,14 @@ def test_a_word_from_one_measures_name_is_not_ambiguous():
     assert not _asks_which_measure("Mumbai ka credit total aur debit total", names)
     assert _asks_which_measure("What is the total amount", names)
     assert _asks_which_measure("tax total", names)  # "tax" fits two measures, so it still asks
+
+
+def test_one_row_with_several_figures_keeps_every_figure_in_the_fallback_answer():
+    from app.ai.orchestration.answering import _deterministic_fallback_answer
+    from app.ai.planning.schemas import AnalysisPlan, DatasetRef
+
+    plan = AnalysisPlan(question="q", datasets=[DatasetRef(file_id="f", alias="ds_1")], result_shape="scalar_metric")
+    text = _deterministic_fallback_answer("credit and debit total", plan, {
+        "row_count": 1, "rows": [{"total_credit_amount": 11899415.36, "total_debit_amount": 9925106.01}],
+    })
+    assert "11,899,415.36" in text and "9,925,106.01" in text
