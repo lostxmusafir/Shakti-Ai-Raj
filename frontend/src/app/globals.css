@@ -325,6 +325,12 @@
 
 /* Print / Save as PDF: only the conversation, on white paper. */
 @media print {
+  /* Paper is white: print with the light palette even when the screen is dark. */
+  :root, :root[data-theme="dark"] {
+    --paper: 255 255 255; --sheet: 255 255 255; --band: 239 238 234; --rule: 200 198 193;
+    --ink: 13 12 12; --soft: 60 58 58; --faint: 84 82 82; --brand: 11 93 59; --brand-ink: 255 255 255;
+    --chart: 18 122 80; --live-ink: 122 76 0; --alert: 178 42 32; color-scheme: light;
+  }
   aside, header, nav, form, button, [role="dialog"] { display: none !important; }
   html, body, main, #main { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
   * { box-shadow: none !important; animation: none !important; }
