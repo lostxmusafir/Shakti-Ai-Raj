@@ -252,23 +252,25 @@ def plan_fallback(
             datasets=datasets,
             aggregations=[AggregateOperation(function="count_distinct" if cust_col != "*" else "count", column=cust_col, alias="total_customers")],
         )
-    if "debit" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count", "entries"]):
+    debit_col = next((c for c in available_cols if c.lower() == "debit"), None)
+    if debit_col and "debit" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count", "entries"]):
         return AnalysisPlan(
             intent="scalar_count",
             result_shape="scalar_metric",
             requested_concepts=["debit_entries"],
             question=question,
             datasets=datasets,
-            aggregations=[AggregateOperation(function="count_nonzero", column="Debit", alias="debit_entries")],
+            aggregations=[AggregateOperation(function="count_nonzero", column=debit_col, alias="debit_entries")],
         )
-    if "credit" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count", "entries"]):
+    credit_col = next((c for c in available_cols if c.lower() == "credit"), None)
+    if credit_col and "credit" in q_lower and any(k in q_lower for k in ["kitne", "kitni", "count", "entries"]):
         return AnalysisPlan(
             intent="scalar_count",
             result_shape="scalar_metric",
             requested_concepts=["credit_entries"],
             question=question,
             datasets=datasets,
-            aggregations=[AggregateOperation(function="count_nonzero", column="Credit", alias="credit_entries")],
+            aggregations=[AggregateOperation(function="count_nonzero", column=credit_col, alias="credit_entries")],
         )
 
     sem_res = SemanticMapper.resolve_semantics(question, available_cols, first_profile)
