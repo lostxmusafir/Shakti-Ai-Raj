@@ -84,10 +84,22 @@ function FileRow({ file }: { file: StoredFile }) {
 }
 
 export default function FilesPage() {
-  const { files, uploadFiles } = useWorkspace();
+  const { files, uploadFiles, toast } = useWorkspace();
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const shown = files.filter((file) => file.original_name.toLowerCase().includes(query.trim().toLowerCase()));
+
+  async function loadSample() {
+    try {
+      const resp = await fetch("/samples/sample_sales.csv");
+      if (!resp.ok) throw new Error("Sample file could not be loaded.");
+      const blob = await resp.blob();
+      const sampleFile = new File([blob], "sample_sales.csv", { type: "text/csv" });
+      await uploadFiles([sampleFile]);
+    } catch (err) {
+      toast(messageOf(err, "Sample file could not be loaded."), "bad");
+    }
+  }
 
   return (
     <DropZone onFiles={(incoming) => void uploadFiles(incoming)} className="h-full overflow-y-auto">
@@ -95,9 +107,14 @@ export default function FilesPage() {
         title="Data"
         intro="Your files, and what’s in each column. Open one to check it before you ask."
         action={
-          <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
-            <Upload className="size-4" /> Upload files
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-quiet" onClick={() => void loadSample()}>
+              Load sample data
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
+              <Upload className="size-4" /> Upload files
+            </button>
+          </div>
         }
       >
         <input

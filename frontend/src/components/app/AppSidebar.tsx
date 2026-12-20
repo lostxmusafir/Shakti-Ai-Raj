@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpenCheck, MessageCircle, Monitor, Moon, Pencil, Plus, Search, Sun, Table2, Trash2 } from "lucide-react";
+import { BookOpenCheck, LayoutDashboard, MessageCircle, Monitor, Moon, Pencil, Plus, Search, Sun, Table2, Trash2 } from "lucide-react";
 import type { ChatSession } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { setTheme, useTheme, type ThemeChoice } from "@/lib/theme";
@@ -12,6 +12,7 @@ import { ConfirmDialog, Mark } from "@/components/ui";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 
 const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/files", label: "Data", icon: Table2 },
   { href: "/policies", label: "Policies", icon: BookOpenCheck },
 ];

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/interrupt.test.mjs src/lib/lib.test.mjs"
+    "test": "node --test src/lib/interrupt.test.mjs src/lib/lib.test.mjs src/lib/features.test.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

@@ -1,0 +1,13 @@
+date,region,product,quantity,revenue
+2025-01-05,Mumbai,Widget A,12,24000
+2025-01-12,Delhi,Widget B,8,19200
+2025-01-19,Pune,Widget A,15,30000
+2025-02-04,Bengaluru,Widget C,6,18000
+2025-02-11,Mumbai,Widget B,10,24000
+2025-02-18,Delhi,Widget A,14,28000
+2025-03-03,Pune,Widget C,9,27000
+2025-03-10,Bengaluru,Widget A,11,22000
+2025-03-17,Mumbai,Widget C,7,21000
+2025-03-24,Delhi,Widget B,13,31200
+2025-04-02,Pune,Widget B,5,12000
+2025-04-09,Bengaluru,Widget B,16,38400

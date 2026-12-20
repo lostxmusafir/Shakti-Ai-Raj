@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { CircleAlert, Download, RotateCcw, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { CircleAlert, Download, FileSpreadsheet, Pin, Printer, RotateCcw, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, type ChatMessage } from "@/lib/api";
 import {
   buildResultView,
@@ -16,7 +16,9 @@ import {
 } from "@/lib/answer";
 import { chartSpec, describeChart, type ChartSpec } from "@/lib/chart";
 import { cn } from "@/lib/cn";
+import { toAnswerMarkdown, toExcelXml } from "@/lib/export";
 import { downloadText, formatNumber, toCsv } from "@/lib/format";
+import { readPins, removePin, savePin } from "@/lib/pins";
 import { parseBlocks } from "@/lib/markdown";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 import { Chart } from "@/components/chat/Chart";
@@ -217,15 +219,32 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
             {info.state === "verified" ? "Checked" : info.state === "failed" ? "Failed a check" : "Not checked"}
           </span>
           {rows.length && columns.length ? (
-            <button
-              type="button"
-              className="icon-btn"
-              title="Download these rows as CSV"
-              aria-label="Download these rows as CSV"
-              onClick={() => downloadText("result.csv", toCsv(columns, rows), "text/csv")}
-            >
-              <Download className="size-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                className="icon-btn"
+                title="Download these rows as CSV"
+                aria-label="Download these rows as CSV"
+                onClick={() => downloadText("result.csv", toCsv(columns, rows), "text/csv")}
+              >
+                <Download className="size-4" />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                title="Download Excel workbook (Data + Query)"
+                aria-label="Download Excel workbook"
+                onClick={() =>
+                  downloadText(
+                    "result.xls",
+                    toExcelXml(columns.map((key) => ({ key })), rows, { sql: sql ?? undefined }),
+                    "application/vnd.ms-excel",
+                  )
+                }
+              >
+                <FileSpreadsheet className="size-4" />
+              </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -262,6 +281,7 @@ export function Answer({
   onReaskVerbatim?: () => void;
   busy: boolean;
 }) {
+  const { toast } = useWorkspace();
   const { metadata } = message;
   const result = metadata?.result as AnswerResult | undefined;
   const parsed = useMemo(() => parseAnswer(message.content), [message.content]);
@@ -271,6 +291,8 @@ export function Answer({
   const failed = metadata?.error_code === "ANALYSIS_FAILED";
   const verification = metadata?.verification as AnswerVerification | undefined;
   const provisional = Boolean(result?.rows?.length) && describeVerification(verification, result, parsed).state === "failed";
+  const pinId = message.analysis_id || message.id;
+  const [pinned, setPinned] = useState(() => readPins().some((item) => item.id === pinId));
 
   const prose = parsed.narrative || (parsed.isRawSummary ? describeResult(view, parsed.rowsAnalyzed) : "");
   const spec = useMemo(() => (view.kind === "table" ? chartSpec(view.columns, view.rows) : null), [view]);
@@ -299,7 +321,45 @@ export function Answer({
       {failed ? null : <ResultPanel view={view} spec={spec} message={message} sql={sql} />}
       {result && !failed && message.analysis_id ? <SourceRows analysisId={message.analysis_id} /> : null}
       <div className="-ml-2 flex flex-wrap items-center">
-        {failed ? null : <CopyButton text={parsed.narrative || message.content} label="Copy answer" />}
+        {failed ? null : <CopyButton text={toAnswerMarkdown(parsed.narrative || message.content, sql ?? undefined)} label="Copy answer as Markdown" />}
+        {failed ? null : (
+          <button
+            type="button"
+            className="icon-btn"
+            title="Print or save as PDF"
+            aria-label="Print or save as PDF"
+            onClick={() => window.print()}
+          >
+            <Printer className="size-4" />
+          </button>
+        )}
+        {failed ? null : (
+          <button
+            type="button"
+            className={cn("icon-btn", pinned && "text-brand")}
+            title={pinned ? "Unpin from dashboard" : "Pin to dashboard"}
+            aria-label={pinned ? "Unpin from dashboard" : "Pin to dashboard"}
+            aria-pressed={pinned}
+            onClick={() => {
+              if (pinned) {
+                removePin(pinId);
+                setPinned(false);
+                toast("Removed from dashboard");
+              } else {
+                savePin({
+                  id: pinId,
+                  question: parsed.narrative?.slice(0, 120) || "Pinned analysis",
+                  sql: sql ?? undefined,
+                  fileIds: message.attachments ?? message.file_ids ?? [],
+                });
+                setPinned(true);
+                toast("Pinned to dashboard");
+              }
+            }}
+          >
+            <Pin className="size-4" />
+          </button>
+        )}
         {message.analysis_id && !failed ? <Feedback analysisId={message.analysis_id} /> : null}
         {onAskAgain ? (
           <button type="button" className="icon-btn" title="Ask again" aria-label="Ask again" disabled={busy} onClick={onAskAgain}>

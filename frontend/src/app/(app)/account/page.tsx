@@ -6,6 +6,7 @@ import { api, type HealthStatus } from "@/lib/api";
 import { PageFrame } from "@/components/app/PageFrame";
 import { ROLES } from "@/lib/format";
 import { ThemeSwitch } from "@/components/app/AppSidebar";
+import { getSavedLang, saveLang, type Lang } from "@/lib/i18n";
 import { People } from "@/components/app/People";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 
@@ -43,6 +44,7 @@ export default function AccountPage() {
   const { user, files, chats, signOut } = useWorkspace();
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [lang, setLang] = useState<Lang>(() => getSavedLang());
 
   useEffect(() => {
     let live = true;
@@ -88,6 +90,28 @@ export default function AccountPage() {
         <Section title="Appearance">
           <ThemeSwitch />
         </Section>
+        <Section title="Language">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Interface language">
+            {([
+              ["en", "English"],
+              ["hinglish", "Hinglish"],
+              ["hi", "हिन्दी"],
+            ] as [Lang, string][]).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => {
+                  saveLang(code);
+                  setLang(code);
+                }}
+                aria-pressed={lang === code}
+                className={code === lang ? "btn btn-primary px-3" : "btn btn-quiet px-3"}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </Section>
         <Section title="System">
           {problem ? (
             <p role="alert" className="text-alert">
@@ -99,6 +123,7 @@ export default function AccountPage() {
                 ["Server", health ? (health.status === "healthy" ? "Running" : health.status) : "Checking"],
                 ["Database", health ? (health.database.connected ? "Connected" : "Not connected") : "Checking"],
                 ["AI model provider", health ? (provider === "mock" ? "Built-in test model" : provider.charAt(0).toUpperCase() + provider.slice(1)) : "Checking"],
+                ["Last provider used", health?.services.last_provider ?? "None yet"],
               ]}
             />
           )}
