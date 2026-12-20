@@ -975,6 +975,17 @@ class QuestionEngine:
             else:
                 interp.clarification = self._measure_question()
                 return interp
+        # "average sales per region" / "region wise average sales": one average for each group.
+        group_match = (re.search(r"\b(?:per|by|each|every)\s+(\w+(?: \w+)?)\s*$", text)
+                       or re.search(r"\b(\w+(?: \w+)?)\s+wise\b", text))
+        group = self._resolve_dimension(group_match.group(1)) if group_match else None
+        if group is not None and group.name != measure.name:
+            interp.intent = "grouped_metric"
+            interp.group_by = [group.name]
+            interp.aggregations = [("avg", measure.name, None, "avg_value")]
+            interp.sort = [("avg_value", False)]
+            interp.limit = 10
+            return interp
         interp.intent = "scalar_metric"
         interp.aggregations = [("avg", measure.name, None, "avg_value")]
         interp.limit = 1

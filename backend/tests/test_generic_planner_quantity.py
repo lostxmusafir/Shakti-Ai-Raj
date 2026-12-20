@@ -40,3 +40,15 @@ def test_total_of_a_measure_inside_a_filter_is_a_sum_not_a_row_count():
 
 def test_how_many_inside_a_filter_still_counts():
     assert [a.function for a in _plan("how many records in north").aggregations] == ["count"]
+
+
+def test_average_per_group_is_grouped():
+    for question in ("average sales per region", "average sales by region"):
+        plan = _plan(question)
+        assert plan.group_by == ["Region"], question
+        assert [a.function for a in plan.aggregations] == ["avg"]
+
+
+def test_plain_average_stays_a_single_number():
+    plan = _plan("average sales")
+    assert not plan.group_by and [a.function for a in plan.aggregations] == ["avg"]
