@@ -1,5 +1,5 @@
 /**
- * Universal AI Analyst - Frontend API Client & Typed Contracts
+ * Zydrakon AI - Frontend API Client & Typed Contracts
  * Connects Next.js to FastAPI Backend (REST & SSE)
  */
 

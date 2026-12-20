@@ -8,7 +8,7 @@ const deva = Anek_Devanagari({ subsets: ["devanagari"], variable: "--font-deva",
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  title: { default: "Universal Analyst", template: "%s | Universal Analyst" },
+  title: { default: "Zydrakon AI", template: "%s | Zydrakon AI" },
   description: "Ask questions about your data and see how every answer was worked out.",
 };
 

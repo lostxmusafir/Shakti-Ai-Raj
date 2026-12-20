@@ -77,7 +77,7 @@ export default function LoginPage() {
         <div className="mx-auto w-full max-w-sm">
           <div className="flex items-center gap-3">
             <Mark className="size-9" />
-            <span className="display text-xl">Universal Analyst</span>
+            <span className="display text-xl">Zydrakon AI</span>
           </div>
           <h1 className="display mt-10 text-4xl">{creating ? "Create your account" : "Sign in"}</h1>
           <p className="mt-2 text-soft">

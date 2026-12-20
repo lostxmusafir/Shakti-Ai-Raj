@@ -269,7 +269,7 @@ class ContinuousLearningRunner:
         return report
 
 def main():
-    parser = argparse.ArgumentParser(description="Universal AI Analyst Continuous Verified Learning Runner")
+    parser = argparse.ArgumentParser(description="Zydrakon AI Continuous Verified Learning Runner")
     parser.add_argument("--duration-minutes", type=float, default=120.0, help="Total maximum run duration in minutes")
     parser.add_argument("--checkpoint-minutes", type=float, default=10.0, help="Checkpoint interval in minutes")
     parser.add_argument("--test-mode", action="store_true", help="Run a single test verification cycle")

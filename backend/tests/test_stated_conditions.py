@@ -102,3 +102,23 @@ def test_only_statements_with_real_figures_are_kept():
     # A figure ten times too large is caught whatever unit it is written in.
     assert keep_grounded("Debits total 181.8 Cr.", [181_800_000.0], "")[0] == ""
     assert keep_grounded("Debits total 18.2 Cr.", [181_800_000.0], "")[0] == "Debits total 18.2 Cr."
+
+
+def test_a_request_to_see_the_empty_rows_lists_rows_instead_of_a_count(tmp_path):
+    from app.ai.planning.conditions import list_rows_plan
+    from app.ai.planning.coverage import find_gap
+    from app.analysis.execution.duckdb_engine import DuckDBEngine
+    from app.analysis.profiling.profiler import DataProfiler
+
+    path = tmp_path / "t.csv"
+    path.write_text("id,region,employee_id,invoice\n1,Delhi,E1,\n2,Delhi,,INV1\n3,Pune,,\n4,Delhi,E4,INV4\n", encoding="utf-8")
+    profile = DataProfiler.profile_file(str(path), "t.csv")
+    file = StoredFile(id="f", owner_user_id="u", original_name="t.csv", content_type="text/csv", size_bytes=1, storage_key="t.csv", schema_profile=profile)
+    question = 'Show me the rows where region = "Delhi" and any of these columns have null values: **employee_id**, **invoice**'
+    counted = AnalysisPlan(question="q", datasets=DATASETS, aggregations=[AggregateOperation(function="count", column="*", alias="total_records")])
+    assert find_gap(question, counted, [profile])
+    plan = list_rows_plan(question, DATASETS, profile["columns"])
+    assert plan is not None and find_gap(question, plan, [profile]) is None
+    result = DuckDBEngine.execute(plan, {"f": file}, {"f": str(path)})
+    assert sorted(row["id"] for row in result["rows"]) == [1, 2]
+    assert list_rows_plan("Total debit by region", DATASETS, profile["columns"]) is None

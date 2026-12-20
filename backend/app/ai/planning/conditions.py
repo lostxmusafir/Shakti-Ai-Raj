@@ -29,7 +29,7 @@ _THRESHOLDS = (
 )
 
 _NOT = r"(?:excluding|except|without|other than|not|apart from)"
-_BEFORE_VALUE = rf"(?:for|in|of|from|only|at|with|is|are|equals|about|{_NOT})\s+(?:the\s+)?"
+_BEFORE_VALUE = rf"(?:\b(?:for|in|of|from|only|at|with|is|are|equals|about|{_NOT})\s+|[=:]\s*)[\"'“]?(?:the\s+)?"
 _AFTER_VALUE = r"\s+(?:only|ka|ki|ke|me|mein|wale|wali|wala)\b"
 
 _HIGH = r"highest|largest|biggest|maximum|max|most|top|sabse (?:zyada|jyada|bada|badi|bade|adhik)"
@@ -100,7 +100,7 @@ def _named_values(q: str, columns: List[Dict[str, Any]]) -> List[Tuple[str, List
     found = []
     for value, names in owners.items():
         said = re.escape(value.lower())
-        before = re.search(rf"\b({_BEFORE_VALUE}){said}(?!\w)", q)
+        before = re.search(rf"({_BEFORE_VALUE}){said}(?!\w)", q)
         if before or re.search(rf"(?<!\w){said}{_AFTER_VALUE}", q):
             found.append((value, names, bool(before and re.match(rf"{_NOT}\b", before.group(1)))))
     return found
@@ -195,4 +195,52 @@ def extreme_plan(
         intent="top_n", result_shape="ranked_rows", question=question, datasets=datasets, requested_concepts=[measure],
         filters=[Condition(column=measure, operator="is_not_null")],
         sort=[SortRule(column=measure, ascending=ascending)], limit=1,
+    )
+
+
+_SHOW = re.compile(r"\b(?:show|list|display|dikha\w*|give me|which values|kaunse? (?:rows?|values?))\b")
+_ROWS = re.compile(r"\b(?:rows?|records?|entries|values|transactions?)\b")
+_EMPTY = re.compile(r"\b(?:null|nulls|missing|blank|empty|khali)\b")
+
+
+def asks_to_list_rows(question: str) -> bool:
+    q = question.lower()
+    return bool(_SHOW.search(q) and _ROWS.search(q))
+
+
+def _quoted(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def list_rows_plan(question: str, datasets: List[DatasetRef], columns: List[Dict[str, Any]]) -> Optional[AnalysisPlan]:
+    """The rows where the columns the question names are empty (and any value it names holds)."""
+    q = re.sub(r"[*`]", "", question.lower())
+    if len(datasets) != 1 or not asks_to_list_rows(q) or not _EMPTY.search(q):
+        return None
+    values = _named_values(q, columns)
+    owners_of_values = {name for _, owners, _ in values if len(owners) == 1 for name in owners}
+
+    def mentioned(name: str) -> bool:
+        lower = name.lower()
+        if re.search(rf"(?<![a-z0-9_]){re.escape(lower)}(?![a-z0-9_])", q):
+            return True
+        return "_" in lower and bool(re.search(rf"(?<![a-z0-9]){re.escape(lower.replace('_', ' '))}(?![a-z0-9])", q))
+
+    # A column that only carries a stated value (region = "Delhi") is a filter, not a column to check for gaps.
+    named = [
+        str(column["name"]) for column in columns
+        if mentioned(str(column["name"])) and str(column["name"]) not in owners_of_values
+        and not re.search(rf"{re.escape(str(column['name']).lower())}\s*(?:=|==|<>|!=)", q)
+    ]
+    if not named:
+        return None
+    alias = datasets[0].alias
+    empty = " OR ".join(f'"{name}" IS NULL OR TRIM(CAST("{name}" AS VARCHAR)) = \'\'' for name in named)
+    where = [f"({empty})"]
+    for value, owners, excluded in values:
+        if len(owners) == 1 and owners[0] not in named:
+            where.append(f'"{owners[0]}" {"<>" if excluded else "="} {_quoted(value)}')
+    return AnalysisPlan(
+        intent="list_rows", question=question, datasets=datasets, requested_concepts=named, limit=500,
+        sql_query=f'SELECT * FROM "{alias}" WHERE {" AND ".join(where)} LIMIT 500',
     )

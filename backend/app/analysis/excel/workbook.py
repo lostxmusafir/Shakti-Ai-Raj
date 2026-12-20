@@ -277,6 +277,9 @@ class ExcelWorkbookService:
             "workbook_operation": operation.get("operation"),
             "source_file_id": file_id,
         }
+        if operation.get("missing_counts") is not None:
+            result["missing_counts"] = operation["missing_counts"]
+            result["columns"] = list(rows[0].keys()) if rows else ["column", "missing", "share_of_rows"]
         result["query_hash"] = hashlib.sha256(json.dumps(operation, sort_keys=True, default=str).encode()).hexdigest()
         result["result_hash"] = hashlib.sha256(json.dumps(result, sort_keys=True, default=str).encode()).hexdigest()
         return result
@@ -296,6 +299,10 @@ class ExcelWorkbookService:
             key_columns = [header for header in headers if re.search(r"employee|employee id|staff|user id|^id$|name", header, re.I)]
             operation = ExcelWorkbookService.find_duplicates(path, sheets[0], key_columns[:1] or headers)
         elif any(term in text for term in ("missing", "blank", "null", "empty")) and not (
+            # Asking to see the rows that are empty is a row listing, not a count per column.
+            re.search(r"\b(?:rows?|records?|entries|dikha\w*)\b", text)
+            or (re.search(r"\b(?:show|list|display)\b", text) and "column" not in text)
+        ) and not (
             any(neg in text for neg in ("not null", "non-null", "non null"))
             and any(agg in text for agg in ("sum", "total", "average", "avg", "group", "top"))
         ):
@@ -307,7 +314,13 @@ class ExcelWorkbookService:
         if operation["operation"] == "duplicate_detection":
             operation["rows"] = operation["duplicate_groups"]
         elif operation["operation"] == "missing_value_detection":
-            operation["rows"] = [{"sheet": operation["sheet"], "missing_counts": operation["missing_counts"]}]
+            total = operation["source_row_count"] or 1
+            # One flat row per column that has gaps, so the table reads as a table.
+            operation["rows"] = [
+                {"column": name, "missing": count, "share_of_rows": round(100.0 * count / total, 2)}
+                for name, count in sorted(operation["missing_counts"].items(), key=lambda item: -item[1])
+                if count
+            ]
         elif operation["operation"] == "multi_sheet_comparison":
             operation["rows"] = [{
                 key: operation[key]
@@ -326,20 +339,21 @@ class ExcelWorkbookService:
         if operation == "duplicate_detection":
             return f"Found **{sum(len(group.get('source_rows', [])) for group in result.get('rows', []))}** duplicate records in the workbook."
         if operation == "missing_value_detection":
-            counts = result.get("rows", [{}])[0].get("missing_counts", {}) if result.get("rows") else {}
+            counts = result.get("missing_counts") or {}
             if not any(counts.values()):
                 return "No missing values were detected."
             q_lower = (question or "").lower()
             total_rows = result.get("source_row_count") or 0
             matched_cols = [col for col in counts if col.lower() in q_lower or col.lower().replace("_", " ") in q_lower]
-            summary = ", ".join(f"**{key}** ({value:,})" for key, value in counts.items() if value)
+            gaps = sorted(((key, value) for key, value in counts.items() if value), key=lambda item: -item[1])
+            summary = ", ".join(f"**{key}** ({value:,})" for key, value in gaps[:5]) + (f" and {len(gaps) - 5} more" if len(gaps) > 5 else "")
             if matched_cols:
                 focus = "; ".join(
                     f"**{col}** has **{counts[col]:,}** null/missing values out of **{total_rows:,}** rows"
                     for col in matched_cols
                 )
                 return f"{focus}. All columns with missing values: {summary}."
-            return "Missing-value scan completed: " + summary + "."
+            return f"**{len(gaps)} of {len(counts)} columns** have blanks, most in {summary}."
         if operation == "multi_sheet_comparison":
             row = result.get("rows", [{}])[0] if result.get("rows") else {}
             return f"Compared **{row.get('left_sheet')}** with **{row.get('right_sheet')}**: **{row.get('changed_count', 0)}** changed, **{row.get('left_only_count', 0)}** left-only, and **{row.get('right_only_count', 0)}** right-only records."

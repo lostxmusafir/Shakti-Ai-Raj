@@ -1,48 +1,113 @@
 {
-  "baseline": "b88effef00aa8109b10219236c038c8fabf6acc9",
+  "baseline": "44fe564d5299707edb0e19e6ac88b14c00725334",
   "target_code_commits": [
-    "08af038"
+    "5cfe068",
+    "8f04f57",
+    "03eeec8"
   ],
   "files_added": [
-    ".github/workflows/verify.yml",
-    "backend/app/core/rate_limit.py",
-    "backend/tests/test_production_hardening.py"
+    "backend/app/ai/orchestration/followup.py",
+    "backend/app/ai/orchestration/identity.py",
+    "backend/tests/test_followup.py",
+    "backend/tests/test_identity.py"
   ],
   "files_modified": [
-    ".env.example",
+    "backend/app/ai/learning/__init__.py",
+    "backend/app/ai/learning/continuous_runner.py",
+    "backend/app/ai/orchestration/ambiguity.py",
+    "backend/app/ai/orchestration/langgraph_workflow.py",
     "backend/app/ai/orchestration/orchestrator.py",
-    "backend/app/api/v1/routes/analysis.py",
-    "backend/app/api/v1/routes/auth.py",
-    "backend/app/api/v1/routes/chats.py",
-    "backend/app/api/v1/routes/files.py",
-    "backend/app/core/config.py",
-    "backend/app/core/exceptions.py",
-    "backend/app/db/mongodb.py",
+    "backend/app/ai/orchestration/wording.py",
+    "backend/app/ai/planning/conditions.py",
+    "backend/app/ai/planning/coverage.py",
+    "backend/app/analysis/excel/workbook.py",
     "backend/app/main.py",
-    "backend/app/schemas/analysis.py",
-    "backend/tests/conftest.py"
+    "backend/scripts/generate_architecture_report.py",
+    "backend/tests/test_answer_tidy.py",
+    "backend/tests/test_live_activity.py",
+    "backend/tests/test_microsoft_excel_skill.py",
+    "backend/tests/test_stated_conditions.py",
+    "frontend/scripts/verify_ui_edge.mjs",
+    "frontend/src/app/(app)/layout.tsx",
+    "frontend/src/app/layout.tsx",
+    "frontend/src/app/login/page.tsx",
+    "frontend/src/app/page.tsx",
+    "frontend/src/components/app/AppSidebar.tsx",
+    "frontend/src/components/chat/Thread.tsx",
+    "frontend/src/lib/api.ts",
+    "frontend/src/lib/format.ts"
   ],
   "files_deleted_from_main": 0,
   "production_behavior_affected": [
-    "production startup rejects mock database and default secrets",
-    "production MongoDB connection failures no longer fall back to mock storage",
-    "login, upload, and analysis endpoints support configurable rate limits",
-    "failed background analyses expose safe status and request references",
-    "GitHub Actions runs deterministic backend and frontend verification gates"
+    "follow-up question rewriting before intent routing",
+    "row-listing plan for empty-value questions",
+    "keyword shortcut plans now pass the coverage check",
+    "unverified answers carry a caution line",
+    "greeting survives a slow AI service",
+    "identity answers (Zydrakon AI, Raj Patil)",
+    "product renamed in UI, logs and prompts"
   ],
   "existing_tests_impacted": [
-    "backend fixture resolution is stable from repository root or backend directory",
-    "new production configuration, rate-limit, and failure-visibility tests"
+    "test_live_activity (failed-run test now simulates a failure inside general chat)",
+    "test_answer_tidy",
+    "test_microsoft_excel_skill (flat missing-value rows)",
+    "test_stated_conditions"
   ],
-  "experimental_files_excluded": [
-    "data/benchmark/golden/golden_examples_300.json",
-    "backend/eval/phase2/**",
-    "data/benchmark/reports/**",
-    "data/langgraph_checkpoints.sqlite*",
-    ".playwright-mcp/**"
-  ],
+  "experimental_files_excluded": [],
   "known_risks": [
-    "Production must provide MongoDB, explicit CORS origins, strong JWT/admin secrets, and rate limiting enabled.",
-    "Object-storage migration and provider key rotation remain intentionally out of scope."
-  ]
+    "follow-up rewrite depends on the model and can miss",
+    "13 benchmark tests need data/benchmark/public which is not in main (pre-existing)"
+  ],
+  "verification": {
+    "backend": "312 passed, 2 skipped (benchmark files ignored)",
+    "frontend": "tsc 0, eslint 0, 19/19 tests, build ok"
+  },
+  "previous_audit": {
+    "baseline": "b88effef00aa8109b10219236c038c8fabf6acc9",
+    "target_code_commits": [
+      "08af038"
+    ],
+    "files_added": [
+      ".github/workflows/verify.yml",
+      "backend/app/core/rate_limit.py",
+      "backend/tests/test_production_hardening.py"
+    ],
+    "files_modified": [
+      ".env.example",
+      "backend/app/ai/orchestration/orchestrator.py",
+      "backend/app/api/v1/routes/analysis.py",
+      "backend/app/api/v1/routes/auth.py",
+      "backend/app/api/v1/routes/chats.py",
+      "backend/app/api/v1/routes/files.py",
+      "backend/app/core/config.py",
+      "backend/app/core/exceptions.py",
+      "backend/app/db/mongodb.py",
+      "backend/app/main.py",
+      "backend/app/schemas/analysis.py",
+      "backend/tests/conftest.py"
+    ],
+    "files_deleted_from_main": 0,
+    "production_behavior_affected": [
+      "production startup rejects mock database and default secrets",
+      "production MongoDB connection failures no longer fall back to mock storage",
+      "login, upload, and analysis endpoints support configurable rate limits",
+      "failed background analyses expose safe status and request references",
+      "GitHub Actions runs deterministic backend and frontend verification gates"
+    ],
+    "existing_tests_impacted": [
+      "backend fixture resolution is stable from repository root or backend directory",
+      "new production configuration, rate-limit, and failure-visibility tests"
+    ],
+    "experimental_files_excluded": [
+      "data/benchmark/golden/golden_examples_300.json",
+      "backend/eval/phase2/**",
+      "data/benchmark/reports/**",
+      "data/langgraph_checkpoints.sqlite*",
+      ".playwright-mcp/**"
+    ],
+    "known_risks": [
+      "Production must provide MongoDB, explicit CORS origins, strong JWT/admin secrets, and rate limiting enabled.",
+      "Object-storage migration and provider key rotation remain intentionally out of scope."
+    ]
+  }
 }

@@ -22,26 +22,26 @@ logger = logging.getLogger("universal_ai_analyst")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    logger.info("Starting Universal AI Analyst backend service...")
+    logger.info("Starting Zydrakon AI backend service...")
     settings.validate_runtime()
     await MongoDBManager.connect()
     await rate_limit_service.ensure_indexes()
     await auth_service.ensure_seed_admin()
     await auth_service.ensure_seed_tech_admin()
     await policy_service.ensure_seed_policies()
-    logger.info("Universal AI Analyst backend initialization complete.")
+    logger.info("Zydrakon AI backend initialization complete.")
     try:
         yield
     finally:
         # Shutdown
-        logger.info("Shutting down Universal AI Analyst backend service...")
+        logger.info("Shutting down Zydrakon AI backend service...")
         try:
             await orchestrator.workflow.close()
         finally:
             await MongoDBManager.disconnect()
 
 app = FastAPI(
-    title="Universal AI Analyst API",
+    title="Zydrakon AI API",
     description="Internal, policy-aware AI data analyst with deterministic calculation engine",
     version="1.0.0",
     lifespan=lifespan

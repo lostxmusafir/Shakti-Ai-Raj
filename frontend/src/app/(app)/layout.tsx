@@ -82,7 +82,7 @@ function Shell({ children }: { children: ReactNode }) {
           </button>
           <Link href="/chat" className="flex flex-1 items-center gap-2" aria-label="New question">
             <Mark className="size-6" />
-            <span className="display">Universal Analyst</span>
+            <span className="display">Zydrakon AI</span>
           </Link>
           <button type="button" className="icon-btn" aria-label="Search" onClick={() => setSearching(true)}>
             <Search className="size-5" />

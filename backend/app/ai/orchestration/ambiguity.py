@@ -163,6 +163,18 @@ class AmbiguityDetector:
                 col.lower() in q_lower or col.lower().replace("_", " ") in q_lower
                 for col in numeric_cols
             )
+            # A word that belongs to one measure's name alone ("debit" in debit_amount) names that measure.
+            generic = {"amount", "amt", "total", "value", "rate", "pct", "percent", "id", "no", "number", "date", "net", "gross", "count", "sum", "in", "of"}
+            owners: Dict[str, set] = {}
+            for col in numeric_cols:
+                for word in re.findall(r"[a-z]+", col.lower()):
+                    if len(word) >= 3 and word not in generic:
+                        owners.setdefault(word, set()).add(col)
+            if not explicit_measure and any(
+                len(cols) == 1 and re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", q_lower)
+                for word, cols in owners.items()
+            ):
+                explicit_measure = True
             has_size_unit = any(
                 re.search(rf"\b{unit}\b", q_lower)
                 for unit in ("kb", "mb", "gb", "byte", "bytes")

@@ -9,7 +9,7 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from app.ai.orchestration.temporal import resolve_temporal_window
-from app.ai.planning.conditions import asks_which_is_extreme, extreme_plan, missing_condition
+from app.ai.planning.conditions import asks_to_list_rows, asks_which_is_extreme, extreme_plan, missing_condition
 from app.ai.planning.schemas import AggregateOperation, AnalysisPlan, DatasetRef
 
 _GROUP_WORDS = r"(?:by|per|each|every|har)\s+(?:the\s+|ek\s+)?"
@@ -119,6 +119,9 @@ def find_gap(question: str, plan: AnalysisPlan, profiles: Iterable[Dict[str, Any
 
     if measure and asks_which_is_extreme(q) and not plan.sql_query and not plan.group_by and plan.aggregations:
         return f"The question asks which one has the most or least '{measure['name']}', and the query returns one overall figure"
+    summarises = bool(plan.aggregations) or bool(re.search(r"\b(?:count|sum|avg|min|max)\s*\(", (plan.sql_query or "").lower()))
+    if asks_to_list_rows(q) and summarises and not plan.group_by and not re.search(r"\bgroup by\b", (plan.sql_query or "").lower()):
+        return "The question asks to see rows, and the query returns only a summary figure"
     if _answers_only_a_count(plan) and not _COUNT_WORDS.search(q) and not _SIZE_WORDS.search(q):
         return "The question does not ask for a number of rows, and that is all the query returns"
     return missing_condition(question, plan, columns)

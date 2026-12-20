@@ -145,7 +145,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
       <div className="flex flex-col gap-1 p-3">
         <Link href="/chat" onClick={onNavigate} className="mb-3 flex items-center gap-2.5 rounded-md px-1 py-1">
           <Mark className="size-7" />
-          <span className="display text-lg">Universal Analyst</span>
+          <span className="display text-lg">Zydrakon AI</span>
         </Link>
         <Link href="/chat" onClick={onNavigate} className="btn btn-quiet justify-start px-2.5">
           <Plus className="size-4" /> New question
