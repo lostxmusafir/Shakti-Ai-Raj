@@ -49,7 +49,8 @@ def _tidy_line(line: str) -> str:
     if any(part != part.strip() for part in parts[1::2]):
         # The marks are paired the wrong way round (the "bold" text begins or ends with a space).
         return line.replace("**", "")
-    if marks > 2 and line.lstrip().startswith(("**", "- **", "* **")) and re.search(r"\*\*[.\s]*$", line.rstrip()):
+    opened_inside = any(part.endswith("(") or part.startswith(")") for part in parts[1::2])
+    if opened_inside and marks > 2 and line.lstrip().startswith(("**", "- **", "* **")) and re.search(r"\*\*[.\s]*$", line.rstrip()):
         line = re.sub(r"^(\s*(?:[-*] )?)\*\*", r"\1", line, count=1)
         return re.sub(r"\*\*([.\s]*)$", r"\1", line, count=1)
     return line

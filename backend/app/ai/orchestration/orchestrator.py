@@ -14,9 +14,10 @@ from app.models.file import StoredFile
 from app.models.message import ChatMessage
 from app.storage.local import storage_service
 from app.ai.orchestration.context import AIContext
+from app.ai.orchestration import followup
 from app.ai.orchestration.grounding import figures_from_rows, keep_grounded
 from app.ai.orchestration.wording import has_wrong_script, remove_unstated_currency, tidy_bold
-from app.ai.planning.conditions import add_stated_conditions
+from app.ai.planning.conditions import add_stated_conditions, list_rows_plan
 from app.ai.planning.coverage import find_gap, plan_from_wording
 from app.ai.orchestration.events import AnalysisCancelled, event_hub
 from app.ai.orchestration.state import AnalysisState
@@ -148,11 +149,13 @@ class AnalysisOrchestrator:
             candidates.append(fb)
         return candidates
 
-    async def _generate_with_failover(self, messages: List[Dict[str, str]], ai_tier: Optional[str] = None) -> str:
+    async def _generate_with_failover(
+        self, messages: List[Dict[str, str]], ai_tier: Optional[str] = None, temperature: Optional[float] = None
+    ) -> str:
         last_exc: Optional[Exception] = None
         for provider in self._provider_candidates(ai_tier):
             try:
-                text = await provider.generate(messages)
+                text = await (provider.generate(messages) if temperature is None else provider.generate(messages, temperature=temperature))
                 if text:
                     return text
             except Exception as exc:
@@ -442,9 +445,10 @@ class AnalysisOrchestrator:
             await self._emit_event(analysis_id, "analysis.status", {"status": AnalysisState.UNDERSTANDING.value})
             await self._step(analysis_id, "understand", "Reading your question")
 
+            question, restated = await self._standalone_question(question, ctx, file_ids)
             intent = IntentClassifier.classify(question, file_ids)
             await self.analysis_repo.update(analysis_id, {"intent": intent})
-            await self._finish_step(analysis_id, INTENT_LABELS.get(intent))
+            await self._finish_step(analysis_id, f"Understood as: {question}" if restated else INTENT_LABELS.get(intent))
 
             # 2. State: RETRIEVING_CONTEXT
             await self.analysis_repo.update(analysis_id, {"status": AnalysisState.RETRIEVING_CONTEXT.value})
@@ -492,6 +496,25 @@ class AnalysisOrchestrator:
             event_hub.close(analysis_id)
             self._cancelled.discard(analysis_id)
 
+    async def _standalone_question(self, question: str, ctx: AIContext, file_ids: Optional[List[str]] = None) -> tuple[str, bool]:
+        """A follow-up such as "which values?" written out in full using the turns before it."""
+        try:
+            history = await self._get_chat_history(ctx.chat_id, question, limit=4)
+            if not followup.might_depend_on_earlier_turns(question, history):
+                return question, False
+            columns: List[str] = []
+            try:
+                files, _ = await self._load_authorized_files(file_ids or ctx.file_ids, ctx.unit_id, ctx.role)
+                columns = [c["name"] for f in files.values() for c in (f.schema_profile or {}).get("columns", []) if c.get("name")]
+            except Exception:
+                pass
+            reply = await self._generate_with_failover(followup.build_messages(question, history, columns), ai_tier=ctx.ai_tier, temperature=0.0)
+            rewritten = followup.clean_rewrite(question, reply)
+            return rewritten, rewritten.strip().lower() != question.strip().lower()
+        except Exception as exc:
+            logger.info("Follow-up check skipped: %s", exc)
+            return question, False
+
     async def _handle_general_chat(
         self,
         analysis_id: str,
@@ -525,7 +548,17 @@ class AnalysisOrchestrator:
             raise
         except Exception as exc:
             logger.warning("General chat stream failed: %s", exc)
-        response = await self._generate_with_failover(messages, ai_tier=ai_tier)
+        try:
+            response = await self._generate_with_failover(messages, ai_tier=ai_tier)
+        except AnalysisCancelled:
+            raise
+        except Exception as exc:
+            # A greeting should never end in an error page because the AI service is slow.
+            logger.warning("General chat could not reach the AI service: %s", exc)
+            response = (
+                "The AI service is slow to respond right now, so I can’t chat at the moment. "
+                "Your files and earlier answers are fine. Ask your data question again in a minute."
+            )
         await self._emit_event(analysis_id, "assistant.delta", {"delta": response})
         return response
 
@@ -1547,7 +1580,10 @@ class AnalysisOrchestrator:
                     sort=[SortRule(**sem_res.suggested_sort)] if sem_res.suggested_sort else [],
                     limit=sem_res.limit or 100
                 )
-                return PlanValidator.validate_plan(cand_plan, files_map)
+                # A keyword shortcut is used only when it answers what was asked; otherwise the AI plans.
+                shortcut = PlanValidator.validate_plan(cand_plan, files_map)
+                if not find_gap(question, shortcut, [files_map[fid].schema_profile or {} for fid in file_ids]):
+                    return shortcut
 
         skill_route = SkillRegistry.route(question, files_map)
         skill_guidance = SkillRegistry.get_skill_guidance(skill_route["skills"])
@@ -1702,6 +1738,7 @@ class AnalysisOrchestrator:
             return plan
         for build in (
             lambda: plan_from_wording(question, plan.datasets, profiles[0]),
+            lambda: list_rows_plan(question, plan.datasets, profiles[0].get("columns", [])),
             lambda: add_stated_conditions(question, plan.model_copy(deep=True), profiles[0].get("columns", [])),
             lambda: self._plan_fallback(question, file_ids, files_map, intent),
         ):
@@ -2318,7 +2355,8 @@ class AnalysisOrchestrator:
         elif not executive_answer:
             executive_answer = "Analysis executed deterministically across verified records."
 
-        explanation = f"{executive_answer.strip()}\n\n"
+        caution = "" if verification["passed"] else "⚠️ **Not fully checked.** The figures below did not pass every check, so treat them as unconfirmed.\n\n"
+        explanation = f"{caution}{executive_answer.strip()}\n\n"
         execution_label = "Verified DuckDB Execution" if verification["passed"] else "DuckDB Execution (verification failed)"
         explanation += f"📊 **{execution_label}** ({engine_result['duration_ms']}ms, {row_count:,} records analyzed)\n"
         status_mark = "✅" if verification["passed"] else "⚠️"

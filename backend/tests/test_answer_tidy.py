@@ -25,3 +25,20 @@ def test_overview_style_questions_are_inspections():
 def test_marks_paired_the_wrong_way_round_are_dropped_not_shown_as_stars():
     assert tidy_bold("Each row** tracks a sale from **Jan.") == "Each row tracks a sale from Jan."
     assert tidy_bold("West** region has **15,71** and **7,990.12.") == "West region has 15,71 and 7,990.12."
+
+
+def _asks_which_measure(question, names):
+    from app.ai.orchestration.ambiguity import AmbiguityDetector
+    from app.models.file import StoredFile
+    columns = [{"name": n, "role": "measure", "inferred_type": "float"} for n in names]
+    file = StoredFile(id="f", owner_user_id="u", original_name="x.csv", content_type="text/csv", size_bytes=1, storage_key="x", schema_profile={"columns": columns})
+    result = AmbiguityDetector.detect(question, {"f": file})
+    return bool(result and result["reason"] == "AMBIGUOUS_METRIC")
+
+
+def test_a_word_from_one_measures_name_is_not_ambiguous():
+    names = ["debit_amount", "credit_amount", "net_cash_flow", "tax_amount", "tax_rate_pct"]
+    assert not _asks_which_measure("Mumbai ka debit total", names)
+    assert not _asks_which_measure("Mumbai ka credit total aur debit total", names)
+    assert _asks_which_measure("What is the total amount", names)
+    assert _asks_which_measure("tax total", names)  # "tax" fits two measures, so it still asks

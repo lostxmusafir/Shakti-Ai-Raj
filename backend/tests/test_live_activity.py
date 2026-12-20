@@ -127,11 +127,11 @@ async def test_reply_is_stored_before_completion_is_announced(monkeypatch):
 async def test_failed_run_records_reference_and_marks_the_step(monkeypatch):
     _, headers = await _user()
 
-    async def boom(*args, **kwargs):
+    async def boom(analysis_id, *args, **kwargs):
+        await orchestrator._step(analysis_id, "answer", "Writing the answer")
         raise RuntimeError("secret provider detail")
 
-    monkeypatch.setattr(orchestrator, "_stream_with_failover", boom)
-    monkeypatch.setattr(orchestrator, "_generate_with_failover", boom)
+    monkeypatch.setattr(orchestrator, "_handle_general_chat", boom)
     async with _client() as ac:
         _, sent = await _ask(ac, headers, "hello there")
         analysis_id = sent.json()["analysis_id"]
@@ -142,6 +142,23 @@ async def test_failed_run_records_reference_and_marks_the_step(monkeypatch):
     assert run["activity"][-1]["state"] == "failed"
     assert _parse_sse(stream.text)[-1][0] == "analysis.failed"
     assert "secret provider detail" not in stream.text
+
+
+@pytest.mark.asyncio
+async def test_a_greeting_survives_a_slow_ai_service_without_leaking_details(monkeypatch):
+    _, headers = await _user()
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("secret provider detail")
+
+    monkeypatch.setattr(orchestrator, "_stream_with_failover", boom)
+    monkeypatch.setattr(orchestrator, "_generate_with_failover", boom)
+    async with _client() as ac:
+        chat_id, sent = await _ask(ac, headers, "hello there")
+        run = (await ac.get(f"/api/v1/analysis/{sent.json()['analysis_id']}", headers=headers)).json()
+        reply = (await ac.get(f"/api/v1/chats/{chat_id}/messages", headers=headers)).json()[-1]
+    assert run["status"] == "completed"
+    assert "slow to respond" in reply["content"] and "secret provider detail" not in reply["content"]
 
 
 @pytest.mark.asyncio

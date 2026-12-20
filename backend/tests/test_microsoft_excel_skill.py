@@ -97,7 +97,8 @@ def test_excel_operations_are_deterministic_and_keep_source_unchanged(tmp_path):
     assert duplicate["engine"] == "openpyxl"
 
     missing = ExcelWorkbookService.run_question(str(path), "find missing values", profile)
-    assert missing["rows"][0]["missing_counts"]["Department"] == 1
+    assert {"column": "Department", "missing": 1} == {k: missing["rows"][0][k] for k in ("column", "missing")}
+    assert missing["missing_counts"]["Department"] == 1
 
     comparison = ExcelWorkbookService.run_question(str(path), "compare Sheet1 and Sheet2", profile)
     assert comparison["workbook_operation"] == "multi_sheet_comparison"

@@ -160,6 +160,7 @@ export function formatValue(value: unknown, column = ""): FormattedValue {
   if (value instanceof Date) {
     return { text: value.toISOString().slice(0, 10), numeric: false, empty: false };
   }
+  if (typeof value === "object") return { text: JSON.stringify(value), numeric: false, empty: false };
   return { text: String(value), numeric: false, empty: false };
 }
 
