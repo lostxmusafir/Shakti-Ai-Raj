@@ -16,8 +16,8 @@ import {
 } from "@/lib/answer";
 import { chartSpec, describeChart, type ChartSpec } from "@/lib/chart";
 import { cn } from "@/lib/cn";
-import { toAnswerMarkdown, toExcelXml } from "@/lib/export";
-import { downloadText, formatNumber, toCsv } from "@/lib/format";
+import { toAnswerMarkdown, toXlsxBytes } from "@/lib/export";
+import { downloadBytes, downloadText, formatNumber, toCsv } from "@/lib/format";
 import { readPins, removePin, savePin } from "@/lib/pins";
 import { parseBlocks } from "@/lib/markdown";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
@@ -235,10 +235,10 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
                 title="Download Excel workbook (Data + Query)"
                 aria-label="Download Excel workbook"
                 onClick={() =>
-                  downloadText(
-                    "result.xls",
-                    toExcelXml(columns.map((key) => ({ key })), rows, { sql: sql ?? undefined }),
-                    "application/vnd.ms-excel",
+                  downloadBytes(
+                    "result.xlsx",
+                    toXlsxBytes(columns.map((key) => ({ key })), rows, { sql: sql ?? undefined }),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                   )
                 }
               >

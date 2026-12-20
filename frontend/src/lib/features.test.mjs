@@ -28,3 +28,15 @@ test("i18n returns translated strings and falls back to English", () => {
   assert.equal(t("hi", "new_question"), "नया सवाल");
   assert.equal(t("hi", "missing_key"), "missing_key");
 });
+
+import { toXlsxBytes } from "./export.ts";
+import { writeFileSync } from "node:fs";
+
+test("toXlsxBytes builds a zip with the workbook parts", () => {
+  const bytes = toXlsxBytes([{ key: "region" }, { key: "total" }], [{ region: "Delhi", total: 12.5 }], { sql: "SELECT 1" });
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4b);
+  const text = Buffer.from(bytes).toString("latin1");
+  for (const part of ["xl/workbook.xml", "xl/worksheets/sheet1.xml", "[Content_Types].xml"]) assert.ok(text.includes(part));
+  if (process.env.XLSX_OUT) writeFileSync(process.env.XLSX_OUT, bytes);
+});

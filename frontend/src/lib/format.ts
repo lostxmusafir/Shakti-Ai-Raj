@@ -262,3 +262,16 @@ export const ROLES: Record<string, string> = {
   super_admin: "Administrator",
   tech_admin: "Technical administrator",
 };
+
+export function downloadBytes(filename: string, bytes: Uint8Array, mime: string): void {
+  if (typeof window === "undefined") return;
+  const blob = new Blob([bytes as BlobPart], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
