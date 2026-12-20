@@ -271,6 +271,8 @@ function readError(body: any, status: number): { message: string; code?: string 
   if (typeof body?.detail === "string") return { message: body.detail };
   if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
     const issue = body.detail[0];
+    // Pydantic prefixes messages written by the server with "Value error, ".
+    issue.msg = String(issue.msg).replace(/^Value error, /, "");
     const field = String(issue.loc?.at(-1) ?? "").replace(/_/g, " ");
     return { message: field ? `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${issue.msg}` : issue.msg };
   }
