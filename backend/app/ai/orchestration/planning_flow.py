@@ -534,11 +534,16 @@ async def plan_with_ai(
                 f"You are the query planning engine of {identity.NAME}.\n"
                 "Translate the user's question into an AnalysisPlan JSON adhering strictly to the JSON schema.\n\n"
                 "RULES:\n"
-                "1. Match concepts to exact column names, supporting multi-lingual, Hindi, and Hinglish queries:\n"
-                "   - 'kisne bheja' / 'who sent' -> group_by 'sender' or 'sender_email'\n"
-                "   - 'sabse zyada data' / 'highest volume' -> sum of numeric bytes/size column, with sort descending\n"
-                "   - 'bahar' / 'external' / 'split' -> group_by category/domain column (e.g. 'recipient_domain') or filter\n"
-                "   - 'critical' -> filter Condition(column='severity', operator='equals', value='Critical')\n"
+                "1. Match concepts to exact column names, supporting multi-lingual, Hindi, and Hinglish queries.\n"
+                + (
+                    "   - 'kisne bheja' / 'who sent' -> group_by 'sender' or 'sender_email'\n"
+                    "   - 'sabse zyada data' / 'highest volume' -> sum of numeric bytes/size column, with sort descending\n"
+                    "   - 'bahar' / 'external' / 'split' -> group_by category/domain column (e.g. 'recipient_domain') or filter\n"
+                    "   - 'critical' -> filter Condition(column='severity', operator='equals', value='Critical')\n"
+                    if settings.ENABLE_LEGACY_SHORTCUTS
+                    else ""
+                )
+                +
                 "2. NEVER invent or add any filter (Condition) unless the user's question explicitly asks to filter by that concept or value. Do NOT copy filters from retrieved reference examples.\n"
                 "3. For generic total/sum amount queries when both debit/credit columns and a gross/total amount column (e.g. 'gross_amount', 'amount') exist, prefer 'gross_amount'/'amount' unless the user explicitly asks for debit or credit.\n"
                 "4. For 'how many ...' / 'total trips' / 'total records' / 'kitne records', use COUNT(*), NOT SUM of a distance/numeric column.\n"
