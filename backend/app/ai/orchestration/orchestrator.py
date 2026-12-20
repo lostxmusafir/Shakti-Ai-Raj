@@ -43,6 +43,8 @@ class AnalysisOrchestrator:
         self.workflow = LangGraphAnalystWorkflow(self)
         self._activity: Dict[str, List[Dict[str, Any]]] = {}
         self._cancelled: set[str] = set()
+        self.last_provider_name: Optional[str] = None
+        self.last_provider_error: Optional[str] = None
 
     @staticmethod
     def _format_cell(val: Any) -> str:
@@ -119,6 +121,14 @@ class AnalysisOrchestrator:
             candidates.append(fb)
         return candidates
 
+    def _record_provider_ok(self, provider: Any) -> None:
+        self.last_provider_name = type(provider).__name__
+        self.last_provider_error = None
+
+    def _record_provider_err(self, provider: Any, op: str, exc: Exception) -> None:
+        self.last_provider_error = f"{type(provider).__name__}: {type(exc).__name__}"
+        logger.warning("Provider %s failed in %s(): %s", type(provider).__name__, op, exc)
+
     async def _generate_with_failover(
         self, messages: List[Dict[str, str]], ai_tier: Optional[str] = None, temperature: Optional[float] = None
     ) -> str:
@@ -127,10 +137,11 @@ class AnalysisOrchestrator:
             try:
                 text = await (provider.generate(messages) if temperature is None else provider.generate(messages, temperature=temperature))
                 if text:
+                    self._record_provider_ok(provider)
                     return text
             except Exception as exc:
                 last_exc = exc
-                logger.warning("Provider %s failed in generate(): %s", type(provider).__name__, exc)
+                self._record_provider_err(provider, "generate", exc)
         if last_exc:
             raise last_exc
         return ""
@@ -148,13 +159,15 @@ class AnalysisOrchestrator:
                         await self._emit_event(analysis_id, "assistant.delta", {"delta": delta})
                 full = "".join(chunks).strip()
                 if full:
+                    self._record_provider_ok(provider)
                     return full
             except AnalysisCancelled:
                 raise
             except Exception as exc:
                 last_exc = exc
-                logger.warning("Provider %s failed in stream(): %s", type(provider).__name__, exc)
+                self._record_provider_err(provider, "stream", exc)
                 if chunks:
+                    self._record_provider_ok(provider)
                     return "".join(chunks).strip()
         if last_exc:
             raise last_exc
@@ -166,10 +179,12 @@ class AnalysisOrchestrator:
         last_exc: Optional[Exception] = None
         for provider in self._provider_candidates(ai_tier):
             try:
-                return await provider.generate_structured(messages, schema=schema)
+                out = await provider.generate_structured(messages, schema=schema)
+                self._record_provider_ok(provider)
+                return out
             except Exception as exc:
                 last_exc = exc
-                logger.warning("Provider %s failed in generate_structured(): %s", type(provider).__name__, exc)
+                self._record_provider_err(provider, "generate_structured", exc)
         if last_exc:
             raise last_exc
         raise RuntimeError("No AI provider available for structured planning.")

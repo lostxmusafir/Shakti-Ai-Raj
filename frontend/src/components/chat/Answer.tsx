@@ -275,7 +275,9 @@ export function Answer({
   const prose = parsed.narrative || (parsed.isRawSummary ? describeResult(view, parsed.rowsAnalyzed) : "");
   const spec = useMemo(() => (view.kind === "table" ? chartSpec(view.columns, view.rows) : null), [view]);
   const trimmed = view.kind === "table" ? withoutTables(prose) : prose;
-  const narrative = FILLER.test(trimmed) ? (spec ? describeChart(spec) : "") : trimmed;
+  const rawNarrative = FILLER.test(trimmed) ? (spec ? describeChart(spec) : "") : trimmed;
+  // When checks fail, drop bold emphasis so unconfirmed figures never look verified.
+  const narrative = provisional ? rawNarrative.replace(/\*\*(.*?)\*\*/g, "$1") : rawNarrative;
 
   return (
     <div className="space-y-4">
