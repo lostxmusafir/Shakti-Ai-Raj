@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import field_validator, BaseModel, EmailStr, Field
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -11,6 +11,14 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     role: Optional[str] = "employee"
     unit_id: Optional[str] = "default_unit"
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, value: str) -> str:
+        # bcrypt reads 72 bytes, and a password of non-English letters uses 2 to 4 bytes each.
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password is too long. Use at most 72 bytes (about 24 letters if it is not in English).")
+        return value
 
 class TokenResponse(BaseModel):
     access_token: str

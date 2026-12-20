@@ -69,3 +69,12 @@ async def test_short_window_check_does_not_reset_a_long_window_count():
     assert allowed
     allowed, _, _ = await service.check("upload", "u1", hourly)
     assert not allowed
+
+
+def test_registration_rejects_a_password_longer_than_bcrypt_reads():
+    from pydantic import ValidationError
+    from app.schemas.auth import RegisterRequest
+
+    RegisterRequest(email="a@example.com", password="a" * 72, name="A")
+    with pytest.raises(ValidationError):
+        RegisterRequest(email="a@example.com", password="पासवर्ड" * 12, name="A")
