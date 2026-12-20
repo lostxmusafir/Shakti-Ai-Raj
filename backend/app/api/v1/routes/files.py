@@ -81,6 +81,21 @@ def _validate_upload_content(ext: str, content: bytes) -> None:
             raise AppException("INVALID_FILE_CONTENT", "This CSV file appears to contain binary data.", status_code=400)
 
 
+def _ensure_utf8_csv(content: bytes) -> bytes:
+    """Excel saves "CSV (Comma delimited)" in the local Windows code page, which the readers reject as invalid UTF-8."""
+    try:
+        content.decode("utf-8")
+        return content
+    except UnicodeDecodeError:
+        pass
+    for encoding in ("cp1252", "latin-1"):
+        try:
+            return content.decode(encoding).encode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    return content
+
+
 @router.post("", response_model=FileResponse)
 async def upload_file(
     file: UploadFile = File(...),
@@ -100,6 +115,8 @@ async def upload_file(
     if not content:
         raise AppException("EMPTY_FILE", "This file is empty.", status_code=400)
     _validate_upload_content(ext, content)
+    if ext == ".csv":
+        content = _ensure_utf8_csv(content)
     storage_key = await storage_service.save_file(filename, content)
     file_path = storage_service.get_file_path(storage_key)
 
