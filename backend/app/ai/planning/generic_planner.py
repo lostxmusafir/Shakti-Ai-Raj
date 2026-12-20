@@ -809,6 +809,15 @@ class QuestionEngine:
             condition, _ = self._filter_from(text)
         if condition is None:
             return None
+        # "total sales in west" asks for an amount inside a filter, not how many rows match it.
+        if (tokens & SUM_WORDS) and not (tokens & COUNT_WORDS) and "how many" not in text:
+            measure, score = self.schema.find_column(text, roles=("measure",))
+            if measure is not None and score >= 0.6:
+                interp.intent = "scalar_metric"
+                interp.filters = [condition]
+                interp.aggregations = [("sum", measure.name, None, "total_value")]
+                interp.limit = 1
+                return interp
         interp.intent = "conditional_count"
         interp.filters = [condition]
         interp.aggregations = [("count", None, None, "n")]

@@ -30,3 +30,13 @@ def test_max_and_min_of_a_measure_are_not_sums():
 
 def test_top_n_questions_still_rank_groups():
     assert _plan("top 3 region by sales").intent == "top_n"
+
+
+def test_total_of_a_measure_inside_a_filter_is_a_sum_not_a_row_count():
+    plan = _plan("total sales in north")
+    assert [a.function for a in plan.aggregations] == ["sum"]
+    assert plan.filters and plan.filters[0].column == "Region"
+
+
+def test_how_many_inside_a_filter_still_counts():
+    assert [a.function for a in _plan("how many records in north").aggregations] == ["count"]
