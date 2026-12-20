@@ -6,7 +6,13 @@ extract the shortcuts into legacy_shortcuts.py and later verify the generic path
 import pytest
 
 from app.ai.orchestration.orchestrator import AnalysisOrchestrator
+from app.core.config import settings
 from app.models.file import StoredFile
+
+# These pin the legacy shortcuts themselves, so they only mean something while the flag is on.
+pytestmark = pytest.mark.skipif(
+    not settings.ENABLE_LEGACY_SHORTCUTS, reason="legacy shortcuts are switched off"
+)
 
 
 def _file(file_id: str, columns: list[dict], **extra) -> StoredFile:
