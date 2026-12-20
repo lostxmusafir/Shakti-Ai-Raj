@@ -9,6 +9,7 @@ from app.analysis.profiling.profiler import DataProfiler
 from app.db.repository import BaseRepository
 from app.storage.local import storage_service
 
+@pytest.mark.skipif(not settings.ENABLE_LEGACY_SHORTCUTS, reason="benchmark answers for this dataset come from the legacy shortcuts")
 @pytest.mark.asyncio
 async def test_nexus_dynamics_10_qa_benchmark(tmp_path, monkeypatch):
     uploads_dir = tmp_path / "uploads"

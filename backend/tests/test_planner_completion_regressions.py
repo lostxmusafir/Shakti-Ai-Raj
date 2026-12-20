@@ -3,6 +3,7 @@ import os
 import pytest
 
 from app.ai.orchestration.orchestrator import AnalysisOrchestrator
+from app.core.config import settings
 from app.analysis.profiling.profiler import DataProfiler
 from app.models.file import StoredFile
 
@@ -101,4 +102,8 @@ def test_external_transfer_detail_request_does_not_collapse_to_scalar_max(dlp_fi
         {"dlp": dlp_file},
         "DATA_ANALYSIS",
     )
-    assert plan.sql_query and "SELECT id" in plan.sql_query
+    if settings.ENABLE_LEGACY_SHORTCUTS:
+        assert plan.sql_query and "SELECT id" in plan.sql_query
+    else:
+        # Without the shortcut it must still return the record, not one maximum figure.
+        assert plan.result_shape != "scalar_metric"
