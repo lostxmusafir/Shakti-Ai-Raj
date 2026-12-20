@@ -322,3 +322,16 @@ async def test_highest_first_lists_every_group_but_highest_picks_one():
             reply = (await ac.get(f"/api/v1/chats/{chat_id}/messages", headers=headers)).json()[-1]
             counts[question] = [row["region"] for row in reply["metadata"]["result"]["rows"]]
     assert list(counts.values()) == [["S", "N", "E"], ["E", "N", "S"], ["S"]]
+
+
+@pytest.mark.asyncio
+async def test_another_user_cannot_read_the_rows_or_events_of_someones_answer():
+    _, owner = await _user()
+    _, stranger = await _user()
+    async with _client() as ac:
+        file_id = (await _upload(ac, owner))["id"]
+        _, sent = await _ask(ac, owner, "total amount by region", [file_id])
+        analysis_id = sent.json()["analysis_id"]
+        for path in ("rows", "events"):
+            assert (await ac.get(f"/api/v1/analysis/{analysis_id}/{path}", headers=stranger)).status_code == 403
+        assert (await ac.get(f"/api/v1/analysis/{analysis_id}/rows")).status_code in (401, 403)
