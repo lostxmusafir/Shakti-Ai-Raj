@@ -226,6 +226,23 @@ async def test_colleague_cannot_analyze_a_file_by_guessing_its_id():
 
 
 @pytest.mark.asyncio
+async def test_other_unit_user_cannot_mutate_or_delete_resources():
+    _, owner = await _user(unit_id="unit_one")
+    _, outsider = await _user(unit_id="unit_two")
+    async with _client() as ac:
+        stored = await _upload(ac, owner)
+        _, sent = await _ask(ac, owner, "hello there", [stored["id"]])
+        analysis_id = sent.json()["analysis_id"]
+
+        assert (await ac.post(f"/api/v1/analysis/{analysis_id}/cancel", headers=outsider)).status_code == 403
+        assert (await ac.post(f"/api/v1/analysis/{analysis_id}/resume", json={"response": "x"}, headers=outsider)).status_code == 403
+        assert (await ac.post(f"/api/v1/analysis/{analysis_id}/feedback", json={"category": "correct"}, headers=outsider)).status_code == 403
+        listed = (await ac.get("/api/v1/files", headers=outsider)).json()
+        assert all(item["id"] != stored["id"] for item in listed)
+        assert (await ac.delete(f"/api/v1/files/{stored['id']}", headers=outsider)).status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_feedback_ignores_a_path_sent_by_the_client(tmp_path):
     secret = tmp_path / "secret.csv"
     secret.write_text("salary\n999999\n")

@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 import hashlib
 from typing import Dict, Any, List
@@ -9,6 +10,10 @@ from app.analysis.execution.compiler import QueryCompiler
 from app.analysis.execution.compiler import escape_identifier
 from app.analysis.execution.sanitizer import SQLSanitizer
 from app.models.file import StoredFile
+
+MAX_RESULT_ROWS = 10_000
+STATEMENT_TIMEOUT_SECONDS = 30.0
+
 
 class DuckDBEngine:
     @staticmethod
@@ -156,10 +161,19 @@ class DuckDBEngine:
         con = DuckDBEngine.connect(plan.datasets, files_map, file_paths_map)
 
         try:
-            # 4. Execute query with parameterized inputs
-            result_cursor = con.execute(sql, params)
-            column_names = [desc[0] for desc in result_cursor.description]
-            raw_rows = result_cursor.fetchall()
+            # 4. Execute query with parameterized inputs, statement timeout, and row bound
+            timer = threading.Timer(STATEMENT_TIMEOUT_SECONDS, con.interrupt)
+            timer.daemon = True
+            timer.start()
+            try:
+                result_cursor = con.execute(sql, params)
+                column_names = [desc[0] for desc in result_cursor.description]
+                raw_rows = result_cursor.fetchmany(MAX_RESULT_ROWS + 1)
+            finally:
+                timer.cancel()
+            truncated = len(raw_rows) > MAX_RESULT_ROWS
+            if truncated:
+                raw_rows = raw_rows[:MAX_RESULT_ROWS]
             
             # Format rows as list of dicts
             rows = []
@@ -259,6 +273,7 @@ class DuckDBEngine:
                 "recompute": recompute,
                 "source_row_count": source_row_count,
                 "matched_row_count": matched_row_count,
+                "truncated": truncated,
                 "evidence_rows": evidence_rows,
             }
 

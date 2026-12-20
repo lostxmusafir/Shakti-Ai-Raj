@@ -182,3 +182,80 @@ async def test_unsupported_file_extension_rejected():
         )
         assert resp.status_code == 400
         assert "UNSUPPORTED_FILE_TYPE" in resp.json()["error"]["code"]
+
+
+def test_sql_sanitizer_blocks_install_load_and_read_functions():
+    allowed = ["ds_1"]
+    for bad in [
+        "INSTALL httpfs",
+        "LOAD httpfs",
+        "SELECT * FROM read_parquet('/tmp/x.parquet')",
+        "SELECT * FROM read_csv('/tmp/x.csv')",
+        "SELECT * FROM read_json('/tmp/x.json')",
+        "SELECT 1; SELECT 2",
+    ]:
+        with pytest.raises(ExecutionError):
+            SQLSanitizer.validate_sql(bad, allowed)
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_bad_magic_bytes_zip_bomb_and_sanitizes_name():
+    import io
+    import zipfile
+    emp = await auth_service.register("magic_uploader@test.internal", "Pass123!", "Magic", role="employee")
+    token = auth_service.create_token_for_user(emp)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # Fake xlsx
+        r1 = await ac.post("/api/v1/files", files={"file": ("fake.xlsx", b"not a zip file", "application/octet-stream")}, headers=headers)
+        assert r1.status_code == 400 and r1.json()["error"]["code"] == "INVALID_FILE_CONTENT"
+
+        # Fake parquet
+        r2 = await ac.post("/api/v1/files", files={"file": ("fake.parquet", b"NOPE1234", "application/octet-stream")}, headers=headers)
+        assert r2.status_code == 400 and r2.json()["error"]["code"] == "INVALID_FILE_CONTENT"
+
+        # Zip bomb (highly compressible zeros)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("xl/sheet1.xml", b"0" * (2 * 1024 * 1024))
+        r3 = await ac.post("/api/v1/files", files={"file": ("bomb.xlsx", buf.getvalue(), "application/octet-stream")}, headers=headers)
+        assert r3.status_code == 400 and r3.json()["error"]["code"] == "INVALID_FILE_CONTENT"
+
+        # Path traversal filename sanitized
+        r4 = await ac.post("/api/v1/files", files={"file": ("../../etc/good.csv", b"a,b\n1,2\n", "text/csv")}, headers=headers)
+        assert r4.status_code == 200
+        assert ".." not in r4.json()["original_name"]
+        assert "/" not in r4.json()["original_name"]
+
+
+def test_production_requires_rate_limit_enabled():
+    from app.core.config import Settings
+    cfg = Settings(
+        ENVIRONMENT="production",
+        USE_MOCK_DB=False,
+        MONGODB_URI="mongodb+srv://prod.example.internal/db",
+        JWT_SECRET_KEY="a" * 40,
+        SEED_ADMIN_PASSWORD="StrongProdPassword123!",
+        CORS_ORIGINS=["https://app.example.internal"],
+        RATE_LIMIT_ENABLED=False,
+    )
+    with pytest.raises(RuntimeError, match="RATE_LIMIT_ENABLED"):
+        cfg.validate_runtime()
+
+
+def test_duckdb_engine_enforces_row_limit(tmp_path):
+    from app.ai.planning.schemas import AnalysisPlan, DatasetRef
+    from app.analysis.execution.duckdb_engine import DuckDBEngine, MAX_RESULT_ROWS
+    from app.models.file import StoredFile
+    csv_path = tmp_path / "big.csv"
+    csv_path.write_text("x\n" + "\n".join(str(i) for i in range(MAX_RESULT_ROWS + 25)), encoding="utf-8")
+    f = StoredFile(
+        id="big1", owner_user_id="u1", unit_id="u1", original_name="big.csv",
+        content_type="text/csv", size_bytes=csv_path.stat().st_size, storage_key="big.csv",
+        schema_profile={"row_count": MAX_RESULT_ROWS + 25, "columns": [{"name": "x", "inferred_type": "integer"}]},
+    )
+    plan = AnalysisPlan(intent="DATA_ANALYSIS", question="all", datasets=[DatasetRef(file_id="big1", alias="ds_1")], sql_query='SELECT * FROM "ds_1"')
+    res = DuckDBEngine.execute(plan, {"big1": f}, {"big1": str(csv_path)})
+    assert res["row_count"] == MAX_RESULT_ROWS
+    assert res["truncated"] is True

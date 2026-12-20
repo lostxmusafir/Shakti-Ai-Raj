@@ -76,9 +76,11 @@ class Settings(BaseSettings):
     SEED_TECH_ADMIN_EMAIL: str = ""
     SEED_TECH_ADMIN_PASSWORD: str = ""
 
-    # Feature Flags
+    # Feature Flags & Reliability
     ENABLE_GENERIC_PLANNER: bool = False
     ENABLE_LEGACY_SHORTCUTS: bool = True
+    ANALYSIS_MAX_CONCURRENCY: int = 4
+    ANALYSIS_TIMEOUT_SECONDS: float = 180.0
     RATE_LIMIT_ENABLED: bool = False
     RATE_LIMIT_LOGIN_PER_MINUTE: int = 5
     RATE_LIMIT_UPLOADS_PER_HOUR: int = 10

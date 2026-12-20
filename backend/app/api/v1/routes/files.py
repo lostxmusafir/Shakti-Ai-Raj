@@ -1,6 +1,9 @@
 import asyncio
 import logging
 import os
+import re
+import zipfile
+from io import BytesIO
 from typing import List
 from fastapi import APIRouter, Depends, UploadFile, File
 from app.auth.dependencies import get_current_active_user
@@ -44,6 +47,39 @@ async def _read_limited(file: UploadFile) -> bytes:
 file_repo = BaseRepository("files", StoredFile)
 
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".parquet"}
+MAX_XLSX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024
+MAX_XLSX_COMPRESSION_RATIO = 100
+
+
+def _sanitize_filename(raw_name: str) -> str:
+    name = (raw_name or "upload").replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[\x00-\x1f\x7f<>:\"|?*]", "_", name).strip().strip(".")
+    return name[:180] or "upload"
+
+
+def _validate_upload_content(ext: str, content: bytes) -> None:
+    if ext == ".parquet":
+        if not content.startswith(b"PAR1"):
+            raise AppException("INVALID_FILE_CONTENT", "This file is not a valid Parquet file.", status_code=400)
+    elif ext == ".xlsx":
+        if not content.startswith(b"PK\x03\x04"):
+            raise AppException("INVALID_FILE_CONTENT", "This file is not a valid Excel (.xlsx) workbook.", status_code=400)
+        try:
+            with zipfile.ZipFile(BytesIO(content)) as zf:
+                total_uncompressed = sum(info.file_size for info in zf.infolist())
+        except zipfile.BadZipFile as exc:
+            raise AppException("INVALID_FILE_CONTENT", "This Excel (.xlsx) file is corrupted.", status_code=400) from exc
+        if total_uncompressed > MAX_XLSX_UNCOMPRESSED_BYTES or (
+            len(content) > 0 and total_uncompressed / len(content) > MAX_XLSX_COMPRESSION_RATIO
+        ):
+            raise AppException("INVALID_FILE_CONTENT", "This Excel file expands beyond safe size limits.", status_code=400)
+    elif ext == ".xls":
+        if not (content.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") or content.startswith(b"PK\x03\x04")):
+            raise AppException("INVALID_FILE_CONTENT", "This file is not a valid Excel (.xls) workbook.", status_code=400)
+    elif ext == ".csv":
+        if b"\x00" in content[:8192]:
+            raise AppException("INVALID_FILE_CONTENT", "This CSV file appears to contain binary data.", status_code=400)
+
 
 @router.post("", response_model=FileResponse)
 async def upload_file(
@@ -55,7 +91,7 @@ async def upload_file(
         user.id,
         RateLimitRule(settings.RATE_LIMIT_UPLOADS_PER_HOUR, 3600),
     )
-    filename = file.filename or "unknown"
+    filename = _sanitize_filename(file.filename or "unknown")
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise AppException("UNSUPPORTED_FILE_TYPE", f"File extension '{ext}' is not supported. Supported: {', '.join(sorted(ALLOWED_EXTENSIONS))}", status_code=400)
@@ -63,6 +99,7 @@ async def upload_file(
     content = await _read_limited(file)
     if not content:
         raise AppException("EMPTY_FILE", "This file is empty.", status_code=400)
+    _validate_upload_content(ext, content)
     storage_key = await storage_service.save_file(filename, content)
     file_path = storage_service.get_file_path(storage_key)
 

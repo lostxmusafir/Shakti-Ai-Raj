@@ -248,17 +248,12 @@ function csrfHeader(): Record<string, string> {
 }
 
 export function getStoredToken(): string | null {
-  if (inMemoryToken) return inMemoryToken;
-  if (typeof window === "undefined") return null;
-  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY);
+  return inMemoryToken;
 }
 
 export function setStoredToken(token: string): void {
+  // Keep bearer tokens in memory only; browser sessions rely on the httpOnly SameSite=Lax cookie.
   inMemoryToken = token;
-  if (typeof window !== "undefined") {
-    // Store in short-lived sessionStorage to prevent persistent localStorage leakage
-    sessionStorage.setItem(TOKEN_KEY, token);
-  }
 }
 
 export function clearStoredToken(): void {

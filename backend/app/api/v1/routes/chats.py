@@ -1,6 +1,7 @@
+import asyncio
 import uuid
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, BackgroundTasks
 from app.auth.dependencies import get_current_active_user
 from app.models.user import User
@@ -28,6 +29,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 chat_repo = BaseRepository("chat_sessions", ChatSession)
 message_repo = BaseRepository("chat_messages", ChatMessage)
+_analysis_semaphores: dict[int, asyncio.Semaphore] = {}
+
+
+def _get_analysis_semaphore() -> asyncio.Semaphore:
+    loop_id = id(asyncio.get_running_loop())
+    sem = _analysis_semaphores.get(loop_id)
+    if sem is None:
+        sem = asyncio.Semaphore(max(1, settings.ANALYSIS_MAX_CONCURRENCY))
+        _analysis_semaphores[loop_id] = sem
+    return sem
 analysis_repo = BaseRepository("analysis_runs", AnalysisRun)
 file_repo = BaseRepository("files", StoredFile)
 
@@ -269,13 +280,22 @@ async def send_message(
 
     async def execute_and_save_assistant_reply():
         try:
-            # The orchestrator stores the reply itself, before it announces completion.
-            await orchestrator.run(
-                analysis_id=saved_analysis.id,
-                ctx=ctx,
-                question=content,
-                file_ids=file_ids
-            )
+            async with _get_analysis_semaphore():
+                await asyncio.wait_for(
+                    orchestrator.run(
+                        analysis_id=saved_analysis.id,
+                        ctx=ctx,
+                        question=content,
+                        file_ids=file_ids,
+                    ),
+                    timeout=settings.ANALYSIS_TIMEOUT_SECONDS,
+                )
+        except asyncio.TimeoutError:
+            request_id = f"timeout_{uuid.uuid4().hex[:8]}"
+            error_message = f"Analysis timed out. Reference: {request_id}"
+            await analysis_repo.update(saved_analysis.id, {"status": "failed", "error": error_message})
+            event_hub.publish(saved_analysis.id, "analysis.failed", {"error": error_message, "request_id": request_id})
+            event_hub.close(saved_analysis.id)
         except Exception:
             failed_run = await analysis_repo.get_by_id(saved_analysis.id)
             error_message = failed_run.error if failed_run else None

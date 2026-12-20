@@ -29,6 +29,22 @@ async def lifespan(app: FastAPI):
     await auth_service.ensure_seed_admin()
     await auth_service.ensure_seed_tech_admin()
     await policy_service.ensure_seed_policies()
+    # Mark any runs stranded by a previous restart as failed so chats never hang forever.
+    try:
+        stale_statuses = (
+            "queued", "understanding", "retrieving_context", "planning",
+            "executing", "verifying", "generating_answer",
+        )
+        for status in stale_statuses:
+            stranded = await orchestrator.analysis_repo.find_many({"status": status}, limit=500)
+            for run in stranded:
+                ref = f"restart_{run.id[:8]}"
+                await orchestrator.analysis_repo.update(run.id, {
+                    "status": "failed",
+                    "error": f"Analysis failed because the server restarted while it was running. Reference: {ref}",
+                })
+    except Exception:
+        logger.warning("Could not sweep stranded analysis runs at startup", exc_info=True)
     logger.info("Zydrakon AI backend initialization complete.")
     try:
         yield
