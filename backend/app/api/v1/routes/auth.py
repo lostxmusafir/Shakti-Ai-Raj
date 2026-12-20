@@ -1,3 +1,4 @@
+import time
 import uuid
 from typing import List
 from fastapi import APIRouter, Depends, Request, Response
@@ -67,6 +68,7 @@ async def login(req: LoginRequest, request: Request, response: Response):
 async def logout(response: Response, user: User = Depends(get_current_active_user)):
     response.delete_cookie(key="access_token", path="/")
     response.delete_cookie(key="csrf_token", path="/")
+    await user_repo.update(user.id, {"tokens_valid_after": time.time()})
     await audit_service.log_event("auth.logout", user_id=user.id, unit_id=user.unit_id)
     return {"status": "success", "message": "Logged out successfully."}
 

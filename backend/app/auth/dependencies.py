@@ -50,6 +50,9 @@ async def get_current_user(
         raise UnauthorizedError("User record no longer exists.")
     if user.status != "active":
         raise ForbiddenError("Account is inactive.")
+    # A token issued before the person signed out is no longer good, even if it has not expired.
+    if float(payload.get("iat") or 0) < float(getattr(user, "tokens_valid_after", 0.0) or 0.0):
+        raise UnauthorizedError("Token is invalid or expired.")
     
     return user
 
