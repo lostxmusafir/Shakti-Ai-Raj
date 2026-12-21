@@ -44,23 +44,23 @@ function Total({ label, value, numeric, context }: { label: string; value: strin
 }
 
 type Tab = "chart" | "rows" | "query" | "checks" | "source";
-const TAB_LABELS: Record<Tab, string> = { chart: "Chart", rows: "Rows", query: "Query", checks: "Checks", source: "Source" };
 
 function Evidence({ provenance }: { provenance: AnswerProvenance }) {
   const { files } = useWorkspace();
+  const tr = useT();
   const nameOf = (source: string) => files.find((file) => file.id === source)?.original_name ?? source;
   const items: [string, string][] = [];
-  if (provenance.source_files?.length) items.push(["Files read", provenance.source_files.map(nameOf).join(", ")]);
-  if (provenance.source_sheets?.length) items.push(["Sheets", provenance.source_sheets.join(", ")]);
-  if (provenance.source_row_count) items.push(["Rows in the source", formatNumber(Number(provenance.source_row_count))]);
+  if (provenance.source_files?.length) items.push([tr("ev_files"), provenance.source_files.map(nameOf).join(", ")]);
+  if (provenance.source_sheets?.length) items.push([tr("ev_sheets"), provenance.source_sheets.join(", ")]);
+  if (provenance.source_row_count) items.push([tr("ev_rows"), formatNumber(Number(provenance.source_row_count))]);
   if (provenance.matched_row_count !== undefined && provenance.matched_row_count !== null) {
-    items.push(["Rows that matched", formatNumber(Number(provenance.matched_row_count))]);
+    items.push([tr("ev_matched"), formatNumber(Number(provenance.matched_row_count))]);
   }
   if (provenance.evidence_rows?.length) {
     const rows = provenance.evidence_rows;
-    items.push(["Evidence rows", `${rows.slice(0, 30).join(", ")}${rows.length > 30 ? ` and ${formatNumber(rows.length - 30)} more` : ""}`]);
+    items.push([tr("ev_evidence"), `${rows.slice(0, 30).join(", ")}${rows.length > 30 ? ` and ${formatNumber(rows.length - 30)} more` : ""}`]);
   }
-  if (provenance.policy_code) items.push(["Policy", `${provenance.policy_code}, version ${provenance.policy_version ?? 1}`]);
+  if (provenance.policy_code) items.push([tr("ev_policy"), `${provenance.policy_code}, version ${provenance.policy_version ?? 1}`]);
   if (provenance.query_hash) items.push(["Query fingerprint", String(provenance.query_hash).slice(0, 16)]);
   if (provenance.result_hash) items.push(["Result fingerprint", String(provenance.result_hash).slice(0, 16)]);
   return (
@@ -76,12 +76,12 @@ function Evidence({ provenance }: { provenance: AnswerProvenance }) {
 }
 
 const PROBLEMS: [string, string][] = [
-  ["incorrect_calculation", "The calculation is wrong"],
-  ["wrong_filter", "It filtered the wrong rows"],
-  ["wrong_dataset", "It used the wrong data"],
-  ["column_mapping_error", "It misread a column"],
-  ["missing_policy_context", "It missed a policy rule"],
-  ["incorrect_answer", "Something else"],
+  ["incorrect_calculation", "p_calc"],
+  ["wrong_filter", "p_filter"],
+  ["wrong_dataset", "p_data"],
+  ["column_mapping_error", "p_column"],
+  ["missing_policy_context", "p_policy"],
+  ["incorrect_answer", "p_other"],
 ];
 
 function Feedback({ analysisId }: { analysisId: string }) {
@@ -121,7 +121,7 @@ function Feedback({ analysisId }: { analysisId: string }) {
       {asking ? (
         <form onSubmit={onSubmit} className="order-last mt-2 w-full max-w-lg rounded-lg border border-rule bg-sheet p-4">
           <div className="mb-2 flex items-center justify-between">
-            <h4 className="font-medium">What went wrong?</h4>
+            <h4 className="font-medium">{tr("what_wrong")}</h4>
             <button type="button" className="icon-btn" aria-label="Close" onClick={() => setAsking(false)}>
               <X className="size-4" />
             </button>
@@ -130,13 +130,13 @@ function Feedback({ analysisId }: { analysisId: string }) {
             {PROBLEMS.map(([value, label], index) => (
               <label key={value} className="flex cursor-pointer items-center gap-2 py-1">
                 <input type="radio" name="category" value={value} defaultChecked={index === 0} className="size-4 accent-[rgb(var(--brand))]" />
-                {label}
+                {tr(label)}
               </label>
             ))}
           </div>
-          <textarea name="comment" rows={2} maxLength={1000} placeholder="What should the answer have been? (optional)" aria-label="Details" className="field mt-3 h-auto py-2" />
+          <textarea name="comment" rows={2} maxLength={1000} placeholder={tr("fb_hint")} aria-label="Details" className="field mt-3 h-auto py-2" />
           <button type="submit" className="btn btn-primary mt-3" disabled={busy}>
-            Send report
+            {tr("send_report")}
           </button>
         </form>
       ) : null}
@@ -208,7 +208,7 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
               onClick={() => setTab(tab === item && view.kind !== "table" ? null : item)}
               className={cn("h-8 rounded-md px-3 text-[15px] transition-colors", tab === item ? "bg-band font-medium" : "text-soft hover:text-ink")}
             >
-              {TAB_LABELS[item]}
+              {tr(`tab_${item}`)}
             </button>
           ))}
         </div>
@@ -219,7 +219,7 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
             className={cn("items-center gap-1.5 px-2 text-[15px]", judged && "flex", info.state === "verified" ? "text-brand" : info.state === "failed" ? "text-alert" : "text-soft")}
           >
             {info.state === "verified" ? <Tick className="size-4" /> : <CircleAlert className="size-4" />}
-            {info.state === "verified" ? "Checked" : info.state === "failed" ? "Failed a check" : "Not checked"}
+            {tr(info.state === "verified" ? "st_checked" : info.state === "failed" ? "st_failed" : "st_unchecked")}
           </span>
           {rows.length && columns.length ? (
             <>
