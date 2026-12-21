@@ -76,7 +76,7 @@ export default function AccountPage() {
               ["Name", user.name],
               ["Email", user.email],
               ["Role", ROLES[user.role] ?? user.role],
-              ["Unit", (user.unit_id || "None").replace(/_/g, " ")],
+              ["Unit", (user.unit_id || "None").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())],
               ["Chats", chats.length],
               ["Files", files.length],
             ]}

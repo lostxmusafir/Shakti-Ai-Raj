@@ -5,6 +5,8 @@ const STORAGE_KEY = "zydrakon-lang";
 export const STRINGS: Record<Lang, Record<string, string>> = {
   en: {
     new_question: "New question",
+    search: "Search",
+    settings: "Settings",
     dashboard: "Dashboard",
     data: "Data",
     policies: "Policies",
@@ -19,6 +21,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
   },
   hinglish: {
     new_question: "Naya sawal",
+    search: "Dhoondo",
+    settings: "Settings",
     dashboard: "Dashboard",
     data: "Data files",
     policies: "Policies",
@@ -33,6 +37,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
   },
   hi: {
     new_question: "नया सवाल",
+    search: "खोजें",
+    settings: "सेटिंग्स",
     dashboard: "डैशबोर्ड",
     data: "डेटा",
     policies: "नीतियाँ",

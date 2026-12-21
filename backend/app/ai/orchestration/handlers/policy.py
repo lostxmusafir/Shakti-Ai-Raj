@@ -91,7 +91,8 @@ async def handle_policy_evaluation(
         f"### Policy Evaluation Report: {target_policy.title} ({target_policy.policy_code} v{target_policy.version})\n\n"
         f"- **Department**: {target_policy.department}\n"
         f"- **Effective Date**: {target_policy.effective_from}\n"
-        f"- **Violations Detected**: **{total_violations:,}**\n\n"
+        # "0" would read as a clean result when no rule could be run at all.
+        f"- **Violations Detected**: **{f'{total_violations:,}' if checked_rules else 'Not checked'}**\n\n"
     )
     if total_violations > 0:
         explanation += f"Identified {len(eval_result['evidence_rows'])} offending rows in source file `{files_map[primary_fid].original_name}` (Rows: {eval_result['evidence_rows'][:10]})."

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpenCheck, FileSpreadsheet, MessageSquareText, Moon, Plus, Search, Sun, Table2, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, FileSpreadsheet, LayoutDashboard, MessageSquareText, Moon, Plus, Search, Sun, Table2, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { setTheme } from "@/lib/theme";
 import { useWorkspace } from "@/components/app/workspace";
@@ -25,6 +25,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const go = (href: string) => () => router.push(href);
   const items: Item[] = [
     { id: "new", label: "New question", hint: "Go", icon: Plus, run: go("/chat") },
+    { id: "dashboard", label: "Dashboard", hint: "Go", icon: LayoutDashboard, run: go("/dashboard") },
     { id: "data", label: "Data", hint: "Go", icon: Table2, run: go("/files") },
     { id: "policies", label: "Policies", hint: "Go", icon: BookOpenCheck, run: go("/policies") },
     { id: "account", label: "Account and settings", hint: "Go", icon: UserRound, run: go("/account") },

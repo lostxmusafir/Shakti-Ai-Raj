@@ -8,13 +8,14 @@ import type { ChatSession } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { setTheme, useTheme, type ThemeChoice } from "@/lib/theme";
 import { useBrand } from "@/lib/useBrand";
+import { useT } from "@/lib/useLang";
 import { ConfirmDialog, Mark } from "@/components/ui";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/files", label: "Data", icon: Table2 },
-  { href: "/policies", label: "Policies", icon: BookOpenCheck },
+  { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
+  { href: "/files", key: "data", icon: Table2 },
+  { href: "/policies", key: "policies", icon: BookOpenCheck },
 ];
 
 const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
@@ -142,6 +143,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
   const pathname = usePathname();
   const { user, chats } = useWorkspace();
   const brand = useBrand();
+  const tr = useT();
 
   return (
     <div className="flex h-full flex-col">
@@ -151,13 +153,13 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
           <span className="display text-lg">{brand.name}</span>
         </Link>
         <Link href="/chat" onClick={onNavigate} className="btn btn-quiet justify-start px-2.5">
-          <Plus className="size-4" /> New question
+          <Plus className="size-4" /> {tr("new_question")}
         </Link>
         <button type="button" onClick={onSearch} className="mt-1 flex h-9 items-center gap-2.5 rounded-md px-2.5 text-soft hover:bg-band hover:text-ink">
-          <Search className="size-4" /> Search
+          <Search className="size-4" /> {tr("search")}
           <kbd className="ml-auto rounded border border-rule px-1.5 font-sans text-xs text-faint">Ctrl K</kbd>
         </button>
-        {NAV.map(({ href, label, icon: Icon }) => (
+        {NAV.map(({ href, key, icon: Icon }) => (
           <Link
             key={href}
             href={href}
@@ -168,7 +170,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
               pathname.startsWith(href) ? "bg-band font-medium" : "text-soft",
             )}
           >
-            <Icon className="size-4" /> {label}
+            <Icon className="size-4" /> {tr(key)}
           </Link>
         ))}
       </div>
@@ -193,7 +195,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
           className={cn("min-w-0 flex-1 rounded-md px-2.5 py-1 hover:bg-band", pathname === "/account" && "bg-band")}
         >
           <span className="block truncate font-medium">{user?.name ?? "Account"}</span>
-          <span className="block text-sm leading-tight text-faint">Settings</span>
+          <span className="block text-sm leading-tight text-faint">{tr("settings")}</span>
         </Link>
         <ThemeSwitch />
       </div>
