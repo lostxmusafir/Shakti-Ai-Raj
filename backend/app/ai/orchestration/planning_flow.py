@@ -11,7 +11,7 @@ from app.ai.learning.example_retrieval import ExampleRetriever
 from app.ai.learning.semantic_mapping import SemanticMapper
 from app.ai.orchestration import identity
 from app.ai.planning import legacy_shortcuts
-from app.ai.planning.conditions import add_stated_conditions, list_rows_plan
+from app.ai.planning.conditions import add_stated_conditions, list_rows_plan, limit_column_plan
 from app.ai.planning.coverage import find_gap, plan_from_wording
 from app.ai.planning.schemas import (
     AggregateOperation,
@@ -210,6 +210,14 @@ def plan_fallback(
         ledger_plan = legacy_shortcuts.ledger_shortcut_plan(question, datasets, q_lower, intent)
         if ledger_plan:
             return ledger_plan
+    over_limit = limit_column_plan(question, datasets, files_map[file_ids[0]].schema_profile.get("columns", []), intent)
+    # The older expense shortcut, when it is on and applies, keeps its own fuller column list.
+    if over_limit and not (
+        settings.ENABLE_LEGACY_SHORTCUTS
+        and legacy_shortcuts.expense_policy_plan(question, datasets, cols_lower, q_lower, intent)
+    ):
+        return over_limit
+
     if any(k in q_lower for k in ["total record", "total count", "records kitne", "kitne record"]):
         return AnalysisPlan(
             intent="scalar_count",

@@ -165,7 +165,9 @@ def _deterministic_fallback_answer(
         return f"Foreign affiliates (.de, .fr, .it) par **{r0.get('foreign_affiliate_transfers')} transfers** hue."
     if "breaches" in r0:
         return f"Top policy breach: **{r0.get('policy')}** with **{r0.get('breaches')} incidents**."
-    if "claim_amount" in r0 and "policy_limit" in r0:
+    if "claim_amount" in r0 and "policy_limit" in r0 and all(
+        float(r.get("claim_amount") or 0) > float(r.get("policy_limit") or 0) for r in engine_result["rows"]
+    ):
         violating_claims = [f"Claim {r.get('claim_id')} (${r.get('claim_amount')} > ${r.get('policy_limit')})" for r in engine_result["rows"][:5]]
         return f"Found **{len(engine_result['rows'])} claims** exceeding policy limit: {', '.join(violating_claims)}."
     if "Profit" in r0 or "total_Profit" in r0:

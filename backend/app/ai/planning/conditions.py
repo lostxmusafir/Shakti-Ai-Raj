@@ -244,3 +244,47 @@ def list_rows_plan(question: str, datasets: List[DatasetRef], columns: List[Dict
         intent="list_rows", question=question, datasets=datasets, requested_concepts=named, limit=500,
         sql_query=f'SELECT * FROM "{alias}" WHERE {" AND ".join(where)} LIMIT 500',
     )
+
+
+_LIMIT_NAMES = ("limit", "budget", "cap", "threshold", "quota")
+_ABOVE = re.compile(r"\b(?:exceed(?:s|ed|ing)?|over|above|more than|greater than|higher than|upar|zyada|jyada|breach(?:es|ed|ing)?)\b")
+_BELOW = re.compile(r"\b(?:under|below|less than|lower than|neeche|niche|kam)\b")
+_WITHIN = re.compile(r"\b(?:within|andar)\b")
+
+
+def _words(name: str) -> List[str]:
+    return [w for w in re.split(r"[^a-z]+", name.lower()) if w]
+
+
+def limit_column_plan(question: str, datasets: List[DatasetRef], columns: List[Dict[str, Any]], intent: str) -> Optional[AnalysisPlan]:
+    """Rows compared with a limit kept in another column ("claims over policy limit").
+
+    Without this the comparison is lost and every row gets counted. Returns None unless
+    the direction, the limit column and the compared column are each unambiguous.
+    """
+    q = question.lower().replace("_", " ")
+    if len(datasets) != 1 or re.search(r"\d|\bby\b|wise|\bper\b", q):
+        return None
+    numeric = [
+        c["name"] for c in columns
+        if any(t in str(c.get("inferred_type", "")).lower() for t in ("int", "float", "double", "decimal", "number", "numeric"))
+        and "id" not in _words(c["name"])
+    ]
+    limits = [n for n in numeric if set(_words(n)) & set(_LIMIT_NAMES)]
+    if len(limits) != 1 or not re.search(rf"\b(?:{'|'.join(_LIMIT_NAMES)})s?\b", q):
+        return None
+    others = [n for n in numeric if n != limits[0]]
+    named = [n for n in others if " ".join(_words(n)) in " ".join(_words(q))]
+    amounts = [n for n in others if set(_words(n)) & {"amount", "spend", "spent", "actual", "cost", "expense"}]
+    measures = next((found for found in (named, amounts, others) if len(found) == 1), None)
+    directions = [op for op, pattern in ((">", _ABOVE), ("<", _BELOW), ("<=", _WITHIN)) if pattern.search(q)]
+    if not measures or len(directions) != 1:
+        return None
+    where = f'FROM "{datasets[0].alias}" WHERE "{measures[0]}" {directions[0]} "{limits[0]}"'
+    if re.search(r"\b(?:total|sum)\b", q) and set(_words(measures[0])) & set(_words(q)) - set(_words(limits[0])):
+        sql = f'SELECT SUM("{measures[0]}") AS total_over_limit {where}' if directions[0] == ">" else f'SELECT SUM("{measures[0]}") AS total_in_limit {where}'
+    elif re.search(r"\b(?:how many|count|number of|kitne|kitni|total)\b", q):
+        sql = f"SELECT COUNT(*) AS matching_rows {where}"
+    else:
+        sql = f'SELECT * {where} ORDER BY "{measures[0]}" DESC'
+    return AnalysisPlan(intent=intent, question=question, datasets=datasets, sql_query=sql)
