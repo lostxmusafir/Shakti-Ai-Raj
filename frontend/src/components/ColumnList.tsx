@@ -42,7 +42,7 @@ function Insight({ column, rows }: { column: ColumnProfile; rows: number }) {
     );
   }
   if (column.earliest && column.latest) {
-    return <p className="mt-1.5 text-[15px] text-soft">From {column.earliest.slice(0, 10)} to {column.latest.slice(0, 10)}</p>;
+    return <p className="mt-1.5 text-[15px] text-soft">{column.earliest.slice(0, 10)} – {column.latest.slice(0, 10)}</p>;
   }
   const top = topValues(column);
   // A column where every value appears once has no commonest values worth drawing.

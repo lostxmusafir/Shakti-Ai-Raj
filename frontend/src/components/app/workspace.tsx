@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck, X } from "lucide-react";
 import { api, ApiError, type ChatSession, type StoredFile, type User } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatBytes } from "@/lib/format";
+import { getSavedLang, t } from "@/lib/i18n";
 
 export type Tier = "low" | "pro";
 
@@ -136,7 +137,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }),
       );
       const done = stored.filter((file): file is StoredFile => file !== null);
-      if (done.length) toast(done.length === 1 ? `Added ${done[0].original_name}` : `Added ${done.length} files`);
+      if (done.length) toast(`${t(getSavedLang(), "added")} ${done.length === 1 ? done[0].original_name : `${done.length} ${t(getSavedLang(), "files_word")}`}`);
       return done;
     },
     [toast],
