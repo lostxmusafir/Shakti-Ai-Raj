@@ -5,6 +5,7 @@ import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/format";
+import { useT } from "@/lib/useLang";
 
 /** Brand mark: a ruled sheet with an auditor's tick. */
 export function Mark({ className }: { className?: string }) {
@@ -98,13 +99,14 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <p className="text-soft">{body}</p>
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" className="btn btn-quiet" onClick={onClose}>
-          Keep it
+          {tr("keep_it")}
         </button>
         <button
           type="button"

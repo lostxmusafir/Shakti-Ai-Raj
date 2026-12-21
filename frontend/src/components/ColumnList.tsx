@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import type { ColumnProfile, StoredFile } from "@/lib/api";
 import { formatNumber, plural } from "@/lib/format";
+import { useT } from "@/lib/useLang";
 
 const ROLE_NAMES: Record<string, string> = {
   measure: "Number",
@@ -24,8 +25,9 @@ function topValues(column: ColumnProfile): [string, number][] {
 
 /** What the column looks like at a glance: its range, or how its commonest values compare. */
 function Insight({ column, rows }: { column: ColumnProfile; rows: number }) {
+  const tr = useT();
   if (typeof column.min === "number" && typeof column.max === "number") {
-    const stats = [["Lowest", column.min], ["Average", column.mean], ["Highest", column.max]] as const;
+    const stats = [[tr("lowest"), column.min], [tr("average"), column.mean], [tr("highest"), column.max]] as const;
     return (
       <dl className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1">
         {stats.map(([label, value]) =>
@@ -76,6 +78,7 @@ function questionFor(column: ColumnProfile): string {
 
 /** Every column in a file: what it holds, how complete it is, and a question to start from. */
 export function ColumnList({ file, onAsk }: { file: StoredFile; onAsk?: (question: string) => void }) {
+  const tr = useT();
   const [query, setQuery] = useState("");
   const columns = file.schema_profile?.columns ?? [];
   const rows = file.schema_profile?.row_count ?? 0;
@@ -101,7 +104,7 @@ export function ColumnList({ file, onAsk }: { file: StoredFile; onAsk?: (questio
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-medium">{column.name}</p>
                   <p className="text-[15px] leading-snug text-soft">
-                    {ROLE_NAMES[column.role ?? ""] ?? column.inferred_type}, {formatNumber(column.unique_count)} unique
+                    {ROLE_NAMES[column.role ?? ""] ? tr(`r_${column.role}`) : column.inferred_type}, {formatNumber(column.unique_count)} {tr("unique")}
                   </p>
                 </div>
                 {onAsk ? (

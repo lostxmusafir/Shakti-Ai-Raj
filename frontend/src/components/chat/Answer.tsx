@@ -28,6 +28,7 @@ import { Markdown } from "@/components/chat/Markdown";
 import { SourceRows } from "@/components/chat/SourceRows";
 import { FinishedSheet } from "@/components/chat/WorkingSheet";
 import { CopyButton, Tick } from "@/components/ui";
+import { useT } from "@/lib/useLang";
 
 /** A total, underlined twice the way a ledger closes a column. */
 function Total({ label, value, numeric, context }: { label: string; value: string; numeric: boolean; context?: string }) {
@@ -84,6 +85,7 @@ const PROBLEMS: [string, string][] = [
 ];
 
 function Feedback({ analysisId }: { analysisId: string }) {
+  const tr = useT();
   const { toast } = useWorkspace();
   const [given, setGiven] = useState<"up" | "down" | null>(null);
   const [asking, setAsking] = useState(false);
@@ -110,10 +112,10 @@ function Feedback({ analysisId }: { analysisId: string }) {
 
   return (
     <>
-      <button type="button" className={cn("icon-btn", given === "up" && "text-brand")} title="This is correct" aria-label="This is correct" aria-pressed={given === "up"} disabled={busy || given !== null} onClick={() => void submit("correct")}>
+      <button type="button" className={cn("icon-btn", given === "up" && "text-brand")} title={tr("correct")} aria-label={tr("correct")} aria-pressed={given === "up"} disabled={busy || given !== null} onClick={() => void submit("correct")}>
         <ThumbsUp className="size-4" />
       </button>
-      <button type="button" className={cn("icon-btn", given === "down" && "text-alert")} title="Report a problem" aria-label="Report a problem" aria-expanded={asking} disabled={busy || given !== null} onClick={() => setAsking(!asking)}>
+      <button type="button" className={cn("icon-btn", given === "down" && "text-alert")} title={tr("report")} aria-label={tr("report")} aria-expanded={asking} disabled={busy || given !== null} onClick={() => setAsking(!asking)}>
         <ThumbsDown className="size-4" />
       </button>
       {asking ? (
@@ -155,6 +157,7 @@ function withoutTables(narrative: string): string {
 }
 
 function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: ChartSpec | null; message: ChatMessage; sql?: string | null }) {
+  const tr = useT();
   const verification = message.metadata?.verification as AnswerVerification | undefined;
   const provenance = { ...(verification?.provenance ?? {}), ...((message.metadata?.provenance as AnswerProvenance) ?? {}) };
   const result = message.metadata?.result as AnswerResult | undefined;
@@ -223,8 +226,8 @@ function ResultPanel({ view, spec, message, sql }: { view: ResultView; spec: Cha
               <button
                 type="button"
                 className="icon-btn"
-                title="Download these rows as CSV"
-                aria-label="Download these rows as CSV"
+                title={tr("dl_csv")}
+                aria-label={tr("dl_csv")}
                 onClick={() => downloadText("result.csv", toCsv(columns, rows), "text/csv")}
               >
                 <Download className="size-4" />
@@ -283,6 +286,7 @@ export function Answer({
   onReaskVerbatim?: () => void;
   busy: boolean;
 }) {
+  const tr = useT();
   const { toast } = useWorkspace();
   const { metadata } = message;
   const result = metadata?.result as AnswerResult | undefined;
@@ -323,13 +327,13 @@ export function Answer({
       {failed ? null : <ResultPanel view={view} spec={spec} message={message} sql={sql} />}
       {result && !failed && message.analysis_id ? <SourceRows analysisId={message.analysis_id} /> : null}
       <div className="-ml-2 flex flex-wrap items-center">
-        {failed ? null : <CopyButton text={toAnswerMarkdown(parsed.narrative || message.content, sql ?? undefined)} label="Copy answer as Markdown" />}
+        {failed ? null : <CopyButton text={toAnswerMarkdown(parsed.narrative || message.content, sql ?? undefined)} label={tr("copy_answer")} />}
         {failed ? null : (
           <button
             type="button"
             className="icon-btn"
-            title="Print or save as PDF"
-            aria-label="Print or save as PDF"
+            title={tr("print_save")}
+            aria-label={tr("print_save")}
             onClick={() => window.print()}
           >
             <Printer className="size-4" />
@@ -339,8 +343,8 @@ export function Answer({
           <button
             type="button"
             className={cn("icon-btn", pinned && "text-brand")}
-            title={pinned ? "Unpin from dashboard" : "Pin to dashboard"}
-            aria-label={pinned ? "Unpin from dashboard" : "Pin to dashboard"}
+            title={pinned ? tr("unpin") : tr("pin")}
+            aria-label={pinned ? tr("unpin") : tr("pin")}
             aria-pressed={pinned}
             onClick={() => {
               if (pinned) {
@@ -364,7 +368,7 @@ export function Answer({
         )}
         {message.analysis_id && !failed ? <Feedback analysisId={message.analysis_id} /> : null}
         {onAskAgain ? (
-          <button type="button" className="icon-btn" title="Ask again" aria-label="Ask again" disabled={busy} onClick={onAskAgain}>
+          <button type="button" className="icon-btn" title={tr("ask_again")} aria-label={tr("ask_again")} disabled={busy} onClick={onAskAgain}>
             <RotateCcw className="size-4" />
           </button>
         ) : null}
