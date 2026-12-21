@@ -68,6 +68,7 @@ function ChatRow({ chat, active, onNavigate }: { chat: ChatSession; active: bool
   const { renameChat, deleteChat, toast } = useWorkspace();
   const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const tr = useT();
 
   async function save() {
     const title = draft?.trim();
@@ -120,9 +121,9 @@ function ChatRow({ chat, active, onNavigate }: { chat: ChatSession; active: bool
       </div>
       <ConfirmDialog
         open={confirming}
-        title="Delete this chat?"
+        title={tr("delete_chat_q")}
         body={`“${chat.title}” and its answers will be removed. Your data files stay.`}
-        action="Delete chat"
+        action={tr("delete_chat")}
         onClose={() => setConfirming(false)}
         onConfirm={async () => {
           try {
@@ -176,7 +177,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
       </div>
 
       <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {chats.length === 0 ? <p className="px-2.5 text-faint">Questions you ask are kept here.</p> : null}
+        {chats.length === 0 ? <p className="px-2.5 text-faint">{tr("kept_here")}</p> : null}
         {groupChats(chats).map(([label, items]) => (
           <section key={label} className="mb-4">
             <h2 className="px-2.5 pb-1 text-sm text-faint">{label}</h2>

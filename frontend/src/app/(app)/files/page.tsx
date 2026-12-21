@@ -107,7 +107,7 @@ function FileRow({ file }: { file: StoredFile }) {
             <p className="border-b border-rule px-4 py-3 text-soft">
               {empty
                 ? `${plural(empty, "empty cell")}, ${share < 0.1 ? "under 0.1" : share.toFixed(1)}% of the file.`
-                : "Every cell is filled in."}
+                : tr("all_filled")}
               {(profile?.sheets?.length ?? 0) > 1 ? ` ${formatNumber(profile!.sheets!.length)} sheets: ${profile!.sheets!.join(", ")}.` : ""}
             </p>
           ) : null}
@@ -116,9 +116,9 @@ function FileRow({ file }: { file: StoredFile }) {
       ) : null}
       <ConfirmDialog
         open={confirming}
-        title="Delete this file?"
+        title={tr("delete_file_q")}
         body={`“${file.original_name}” will be removed for good. Answers already given stay in your chats.`}
-        action="Delete file"
+        action={tr("delete_file")}
         onClose={() => setConfirming(false)}
         onConfirm={async () => {
           try {

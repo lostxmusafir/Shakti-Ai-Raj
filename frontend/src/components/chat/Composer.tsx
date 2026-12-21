@@ -261,7 +261,7 @@ export function Composer({
       <div className="flex items-center gap-2 p-2">
         <div className="relative">
           <button type="button" className="btn text-soft hover:bg-band hover:text-ink" aria-expanded={picking} aria-haspopup="dialog" onClick={() => setPicking(!picking)}>
-            <Plus className="size-4" /> Data
+            <Plus className="size-4" /> {tr("data")}
           </button>
           {picking ? (
             <DataPicker selected={fileIds} onChange={onFilesChange} onClose={() => setPicking(false)} onUpload={() => input.current?.click()} />
