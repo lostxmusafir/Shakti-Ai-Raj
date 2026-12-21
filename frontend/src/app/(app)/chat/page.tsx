@@ -43,7 +43,7 @@ function Home({ preset, question }: { preset: string | null; question: string | 
             <Upload className="size-7 shrink-0 text-brand" />
             <span>
               <span className="block text-lg font-medium">{tr("first_file")}</span>
-              <span className="text-soft">Drop it here or choose one. CSV, Excel or Parquet, up to 50 MB.</span>
+              <span className="text-soft">{tr("drop_hint")}</span>
             </span>
           </button>
         ) : null}

@@ -22,6 +22,7 @@ type Preview = Awaited<ReturnType<typeof api.previewFile>>;
 
 /** The column summary, or the first rows themselves; rows are only fetched when asked for. */
 function FileDetail({ file, onAsk }: { file: StoredFile; onAsk?: (question: string) => void }) {
+  const tr = useT();
   const [view, setView] = useState<"columns" | "rows">("columns");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failed, setFailed] = useState("");
@@ -41,10 +42,10 @@ function FileDetail({ file, onAsk }: { file: StoredFile; onAsk?: (question: stri
     <>
       <div className="flex gap-1 border-b border-rule px-3 py-2">
         <button type="button" aria-pressed={view === "columns"} className={cn("btn px-3", view === "columns" ? "btn-quiet" : "text-soft")} onClick={() => setView("columns")}>
-          Columns
+          {tr("columns")}
         </button>
         <button type="button" aria-pressed={view === "rows"} className={cn("btn px-3", view === "rows" ? "btn-quiet" : "text-soft")} onClick={() => void showRows()}>
-          First rows
+          {tr("first_rows")}
         </button>
       </div>
       {view === "columns" ? (
@@ -65,6 +66,7 @@ function FileDetail({ file, onAsk }: { file: StoredFile; onAsk?: (question: stri
 }
 
 function FileRow({ file }: { file: StoredFile }) {
+  const tr = useT();
   const router = useRouter();
   const { deleteFile, toast } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -92,7 +94,7 @@ function FileRow({ file }: { file: StoredFile }) {
         </button>
         {broken ? null : (
           <Link href={`/chat?file=${file.id}`} className="btn btn-quiet px-3">
-            <MessageSquareText className="size-4" /> Ask
+            <MessageSquareText className="size-4" /> {tr("ask")}
           </Link>
         )}
         <button type="button" className="icon-btn hover:text-alert" aria-label={`Delete ${file.original_name}`} title="Delete file" onClick={() => setConfirming(true)}>
@@ -159,10 +161,10 @@ export default function FilesPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-quiet" onClick={() => void loadSample()}>
-              Load sample data
+              {tr("sample")}
             </button>
             <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
-              <Upload className="size-4" /> Upload files
+              <Upload className="size-4" /> {tr("upload")}
             </button>
           </div>
         }
@@ -193,7 +195,7 @@ export default function FilesPage() {
         ) : (
           <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-start gap-1 rounded-lg border-2 border-dashed border-brand/50 bg-sheet px-6 py-12 text-left hover:border-brand">
             <span className="text-xl font-medium">{tr("first_file")}</span>
-            <span className="text-soft">Drop it here or choose one. CSV, Excel or Parquet, up to 50 MB.</span>
+            <span className="text-soft">{tr("drop_hint")}</span>
           </button>
         )}
         {files.length && !shown.length ? <p className="text-soft">No file matches “{query.trim()}”.</p> : null}

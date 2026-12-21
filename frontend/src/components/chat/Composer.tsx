@@ -5,6 +5,7 @@ import { ArrowUp, FileSpreadsheet, LoaderCircle, Plus, Square, Upload as UploadI
 import { cn } from "@/lib/cn";
 import { formatNumber, shortFileName } from "@/lib/format";
 import { ACCEPTED_FILES, messageOf, useWorkspace, type Tier } from "@/components/app/workspace";
+import { useT } from "@/lib/useLang";
 
 const MAX_LENGTH = 8000;
 export const MAX_FILES = 10;
@@ -166,7 +167,7 @@ export function Composer({
   running = false,
   blocked,
   autoFocus,
-  placeholder = "Ask about your data",
+  placeholder,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -182,6 +183,7 @@ export function Composer({
 }) {
   const { files, uploadFiles, toast } = useWorkspace();
   const [tier, setTier] = useTier();
+  const tr = useT();
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -244,7 +246,7 @@ export function Composer({
         autoFocus={autoFocus}
         maxLength={MAX_LENGTH}
         disabled={Boolean(blocked)}
-        placeholder={blocked ?? placeholder}
+        placeholder={blocked ?? placeholder ?? tr("ask_data")}
         aria-label="Your question"
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -284,8 +286,8 @@ export function Composer({
         <div role="radiogroup" aria-label="How hard to think" className="ml-auto flex rounded-md border border-rule p-0.5 text-[15px]">
           {(
             [
-              ["low", "Quick", "Fast answers for everyday questions"],
-              ["pro", "Thorough", "A stronger model for harder questions. Takes longer."],
+              ["low", tr("quick"), "Fast answers for everyday questions"],
+              ["pro", tr("thorough"), "A stronger model for harder questions. Takes longer."],
             ] as const
           ).map(([id, label, hint]) => (
             <button key={id} type="button" role="radio" aria-checked={tier === id} title={hint} onClick={() => setTier(id)} className={cn("h-7 rounded px-2.5", tier === id ? "bg-band font-medium" : "text-soft hover:text-ink")}>
@@ -295,7 +297,7 @@ export function Composer({
         </div>
         {running && onStop ? (
           <button type="button" className="btn btn-quiet" onClick={onStop}>
-            <Square className="size-3.5 fill-current" /> Stop
+            <Square className="size-3.5 fill-current" /> {tr("stop")}
           </button>
         ) : (
           <button type="submit" className="btn btn-primary w-9 rounded-full px-0" disabled={!ready} aria-label="Send question" title="Send question">

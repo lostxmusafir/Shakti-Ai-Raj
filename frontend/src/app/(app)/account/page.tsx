@@ -68,7 +68,7 @@ export default function AccountPage() {
         intro={tr("account_intro")}
         action={
           <button type="button" className="btn btn-quiet" onClick={() => void signOut()}>
-            <LogOut className="size-4" /> Sign out
+            <LogOut className="size-4" /> {tr("sign_out")}
           </button>
         }
       >
