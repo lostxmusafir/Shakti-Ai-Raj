@@ -6,8 +6,10 @@ import { CornerDownLeft, Upload } from "lucide-react";
 import { suggestQuestions } from "@/lib/suggestions";
 import { Composer, DropZone, MAX_FILES, UploadList } from "@/components/chat/Composer";
 import { ACCEPTED_FILES, useWorkspace } from "@/components/app/workspace";
+import { useT } from "@/lib/useLang";
 
 function Home({ preset, question }: { preset: string | null; question: string | null }) {
+  const tr = useT();
   const { files, startChat, uploadFiles } = useWorkspace();
   const [text, setText] = useState(question ?? "");
   const [chosen, setChosen] = useState<string[] | null>(null);
@@ -27,9 +29,9 @@ function Home({ preset, question }: { preset: string | null; question: string | 
   return (
     <DropZone onFiles={add} className="h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-[49rem] flex-col justify-center px-5 py-10 sm:px-8">
-        <h1 className="display text-balance text-4xl sm:text-5xl">What do you want to know about your data?</h1>
+        <h1 className="display text-balance text-4xl sm:text-5xl">{tr("hero")}</h1>
         <p className="mt-3 max-w-[60ch] text-lg text-soft">
-          Ask in English, Hindi or Hinglish. You’ll see each step as it’s worked out, and the checks behind every number.
+          {tr("hero_sub")}
         </p>
         <UploadList className="mt-6" />
         {files.length === 0 ? (
@@ -40,7 +42,7 @@ function Home({ preset, question }: { preset: string | null; question: string | 
           >
             <Upload className="size-7 shrink-0 text-brand" />
             <span>
-              <span className="block text-lg font-medium">Add your first file</span>
+              <span className="block text-lg font-medium">{tr("first_file")}</span>
               <span className="text-soft">Drop it here or choose one. CSV, Excel or Parquet, up to 50 MB.</span>
             </span>
           </button>
@@ -63,7 +65,7 @@ function Home({ preset, question }: { preset: string | null; question: string | 
         </div>
         {suggestions.length ? (
           <section className="mt-8">
-            <h2 className="mb-1 text-soft">Or start with one of these</h2>
+            <h2 className="mb-1 text-soft">{tr("start_with")}</h2>
             <ul className="banded overflow-hidden rounded-lg border border-rule bg-sheet">
               {suggestions.map((item) => (
                 <li key={item.prompt}>

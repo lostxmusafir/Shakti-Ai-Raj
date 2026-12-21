@@ -9,6 +9,7 @@ import { ThemeSwitch } from "@/components/app/AppSidebar";
 import { getSavedLang, saveLang, type Lang } from "@/lib/i18n";
 import { People } from "@/components/app/People";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
+import { useT } from "@/lib/useLang";
 
 const SHORTCUTS: [string, string][] = [
   ["Search everything", "Ctrl K"],
@@ -41,6 +42,7 @@ function Lines({ items }: { items: [string, ReactNode][] }) {
 }
 
 export default function AccountPage() {
+  const tr = useT();
   const { user, files, chats, signOut } = useWorkspace();
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -62,15 +64,15 @@ export default function AccountPage() {
   return (
     <div className="h-full overflow-y-auto">
       <PageFrame
-        title="Account and settings"
-        intro="Who you’re signed in as, how the app looks, and whether everything is running."
+        title={tr("account_title")}
+        intro={tr("account_intro")}
         action={
           <button type="button" className="btn btn-quiet" onClick={() => void signOut()}>
             <LogOut className="size-4" /> Sign out
           </button>
         }
       >
-        <Section title="You">
+        <Section title={tr("sec_you")}>
           <Lines
             items={[
               ["Name", user.name],
@@ -83,14 +85,14 @@ export default function AccountPage() {
           />
         </Section>
         {user.role === "tech_admin" ? (
-          <Section title="People">
+          <Section title={tr("sec_people")}>
             <People me={user.id} />
           </Section>
         ) : null}
-        <Section title="Appearance">
+        <Section title={tr("sec_look")}>
           <ThemeSwitch />
         </Section>
-        <Section title="Language">
+        <Section title={tr("language")}>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Interface language">
             {([
               ["en", "English"],
@@ -112,7 +114,7 @@ export default function AccountPage() {
             ))}
           </div>
         </Section>
-        <Section title="System">
+        <Section title={tr("sec_system")}>
           {problem ? (
             <p role="alert" className="text-alert">
               {problem}
@@ -128,7 +130,7 @@ export default function AccountPage() {
             />
           )}
         </Section>
-        <Section title="Keyboard">
+        <Section title={tr("sec_keys")}>
           <Lines items={SHORTCUTS.map(([action, keys]) => [action, <kbd key={keys} className="rounded border border-rule bg-paper px-2 py-0.5 font-sans text-[15px]">{keys}</kbd>])} />
         </Section>
       </PageFrame>

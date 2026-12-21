@@ -14,6 +14,7 @@ import { ColumnList } from "@/components/ColumnList";
 import { DataTable } from "@/components/chat/DataTable";
 import { LeafLoader } from "@/components/LeafLoader";
 import { ConfirmDialog } from "@/components/ui";
+import { useT } from "@/lib/useLang";
 
 const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -132,6 +133,7 @@ function FileRow({ file }: { file: StoredFile }) {
 }
 
 export default function FilesPage() {
+  const tr = useT();
   const { files, uploadFiles, toast } = useWorkspace();
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -152,8 +154,8 @@ export default function FilesPage() {
   return (
     <DropZone onFiles={(incoming) => void uploadFiles(incoming)} className="h-full overflow-y-auto">
       <PageFrame
-        title="Data"
-        intro="Your files, and what’s in each column. Open one to check it before you ask."
+        title={tr("data")}
+        intro={tr("data_intro")}
         action={
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-quiet" onClick={() => void loadSample()}>
@@ -190,7 +192,7 @@ export default function FilesPage() {
           </ul>
         ) : (
           <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-start gap-1 rounded-lg border-2 border-dashed border-brand/50 bg-sheet px-6 py-12 text-left hover:border-brand">
-            <span className="text-xl font-medium">Add your first file</span>
+            <span className="text-xl font-medium">{tr("first_file")}</span>
             <span className="text-soft">Drop it here or choose one. CSV, Excel or Parquet, up to 50 MB.</span>
           </button>
         )}

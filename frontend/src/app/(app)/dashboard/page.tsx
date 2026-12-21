@@ -6,15 +6,17 @@ import { ArrowUpRight, PinOff } from "lucide-react";
 import { PageFrame } from "@/components/app/PageFrame";
 import { CodeBlock } from "@/components/chat/CodeBlock";
 import { readPins, removePin, type PinnedItem } from "@/lib/pins";
+import { useT } from "@/lib/useLang";
 
 export default function DashboardPage() {
+  const tr = useT();
   const [pins, setPins] = useState<PinnedItem[]>(() => readPins());
 
   return (
     <div className="h-full overflow-y-auto">
       <PageFrame
-        title="Dashboard"
-        intro="Pinned answers save only the question and query, never raw rows. Re-run any item against its data in chat."
+        title={tr("dashboard")}
+        intro={tr("dashboard_intro")}
       >
         {pins.length === 0 ? (
           <div className="rounded-lg border border-rule bg-sheet px-6 py-10">

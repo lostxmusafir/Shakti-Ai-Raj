@@ -8,6 +8,7 @@ import { PageFrame } from "@/components/app/PageFrame";
 import { messageOf, useWorkspace } from "@/components/app/workspace";
 import { ErrorNote, Modal } from "@/components/ui";
 import { LeafLoader } from "@/components/LeafLoader";
+import { useT } from "@/lib/useLang";
 
 const SEVERITY = ["critical", "high", "medium", "low"];
 const OPERATORS: Record<string, string> = {
@@ -73,6 +74,7 @@ function CheckDialog({ policy, onClose }: { policy: Policy; onClose: () => void 
 }
 
 export default function PoliciesPage() {
+  const tr = useT();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -106,7 +108,7 @@ export default function PoliciesPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <PageFrame title="Policies" intro="The rules your organisation has set. Check any file against them and get back the rows that break one.">
+      <PageFrame title={tr("policies")} intro={tr("policies_intro")}>
         {error ? (
           <ErrorNote
             onRetry={() => {
