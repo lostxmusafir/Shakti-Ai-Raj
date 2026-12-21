@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { columnDecimals, formatNumber, formatValue, isLabelColumn, isNumericValue, plural, toNumber } from "@/lib/format";
 import { messageOf } from "@/components/app/workspace";
 import { Leaf } from "@/components/LeafLoader";
+import { useT } from "@/lib/useLang";
 
 const ROW_HEIGHT = 36;
 const PAGE = 100;
@@ -42,6 +43,7 @@ function fitWidths(data: SourceRowsPage): number[] {
  * the page; the rest are fetched as they are scrolled to, so any size of file works.
  */
 export function SourceRows({ analysisId }: { analysisId: string }) {
+  const tr = useT();
   const box = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -186,12 +188,12 @@ export function SourceRows({ analysisId }: { analysisId: string }) {
         {canNarrow ? (
           <button type="button" aria-pressed={onlyUsed} onClick={() => setOnlyUsed(!onlyUsed)} className={cn("btn btn-quiet h-9 px-3", onlyUsed && "bg-band")}>
             <Columns3 className="size-4" />
-            {onlyUsed ? "Show all columns" : "Only columns used"}
+            {tr(onlyUsed ? "all_cols" : "used_cols")}
           </button>
         ) : null}
         <label className="relative block w-full sm:w-52">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden="true" />
-          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Find in these rows" aria-label="Find in these rows" className="field h-9 pl-8" />
+          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={tr("find_rows")} aria-label={tr("find_rows")} className="field h-9 pl-8" />
         </label>
       </div>
 
@@ -219,7 +221,7 @@ export function SourceRows({ analysisId }: { analysisId: string }) {
           <div role="alert" className="p-4 text-soft">
             {error}{" "}
             <button type="button" className="text-brand underline-offset-4 hover:underline" onClick={() => setAttempt(attempt + 1)}>
-              Try again
+              {tr("try_again")}
             </button>
           </div>
         ) : null}
@@ -238,7 +240,7 @@ export function SourceRows({ analysisId }: { analysisId: string }) {
             <thead>
               <tr>
                 <th scope="col" title="Position in your file, not counting the header" className="sticky left-0 top-0 z-[3] h-10 border-b border-r border-rule bg-sheet px-3 text-right font-medium text-faint">
-                  Row
+                  {tr("row_head")}
                 </th>
                 {columns.map((column) => {
                   const active = sort?.column === column.index;
