@@ -24,6 +24,9 @@ export interface ColumnProfile {
   min?: number | null;
   max?: number | null;
   mean?: number | null;
+  top_values?: Record<string, number>;
+  earliest?: string;
+  latest?: string;
 }
 
 export interface SchemaProfile {
@@ -412,6 +415,10 @@ export const api = {
 
   async getFile(fileId: string): Promise<StoredFile> {
     return fetchWithAuth(`/api/v1/files/${fileId}`);
+  },
+
+  async previewFile(fileId: string): Promise<{ columns: string[]; rows: Record<string, unknown>[]; total_rows: number }> {
+    return fetchWithAuth(`/api/v1/files/${fileId}/preview`);
   },
 
   async deleteFile(fileId: string): Promise<{ status: string; id: string }> {

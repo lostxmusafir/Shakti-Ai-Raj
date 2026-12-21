@@ -13,6 +13,8 @@ from app.db.repository import BaseRepository
 from app.core.exceptions import NotFoundError, ForbiddenError, AppException
 from app.storage.local import storage_service
 from app.analysis.profiling.profiler import DataProfiler
+from app.analysis.execution.duckdb_engine import DuckDBEngine
+from app.ai.planning.schemas import DatasetRef
 from app.schemas.file import FileResponse
 from app.audit.service import audit_service
 from app.core.config import settings
@@ -195,6 +197,36 @@ async def get_file(file_id: str, user: User = Depends(get_current_active_user)):
         schema_profile=record.schema_profile,
         created_at=record.created_at
     )
+
+PREVIEW_ROWS = 20
+
+
+def _first_rows(record: StoredFile) -> dict:
+    """The top of a file exactly as questions will read it."""
+    path = storage_service.get_file_path(record.storage_key)
+    con = DuckDBEngine.connect([DatasetRef(file_id=record.id, alias="ds_1")], {record.id: record}, {record.id: path})
+    try:
+        cursor = con.execute(f"SELECT * FROM ds_1 LIMIT {PREVIEW_ROWS}")
+        columns = [column[0] for column in cursor.description]
+        rows = [{name: DuckDBEngine._clean_value(value) for name, value in zip(columns, row)} for row in cursor.fetchall()]
+    finally:
+        con.close()
+    return {"columns": columns, "rows": rows, "total_rows": (record.schema_profile or {}).get("row_count", len(rows))}
+
+
+@router.get("/{file_id}/preview")
+async def preview_file(file_id: str, user: User = Depends(get_current_active_user)):
+    record = await file_repo.get_by_id(file_id)
+    if not record:
+        raise NotFoundError("File", file_id)
+    if not can_access_file(user, record):
+        raise ForbiddenError("You cannot access this file.")
+    try:
+        return await asyncio.to_thread(_first_rows, record)
+    except Exception:
+        logger.exception("Preview failed for file %s", file_id)
+        raise AppException("PREVIEW_UNAVAILABLE", "The rows of this file could not be read.", status_code=422)
+
 
 @router.delete("/{file_id}")
 async def delete_file(file_id: str, user: User = Depends(get_current_active_user)):

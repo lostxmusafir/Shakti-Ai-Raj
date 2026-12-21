@@ -16,6 +16,50 @@ const ROLE_NAMES: Record<string, string> = {
   text: "Free text",
 };
 
+/** The commonest values, or nothing when every value appears once and there is nothing to compare. */
+function topValues(column: ColumnProfile): [string, number][] {
+  const top = Object.entries(column.top_values ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return top.length && top[0][1] > 1 ? top : [];
+}
+
+/** What the column looks like at a glance: its range, or how its commonest values compare. */
+function Insight({ column, rows }: { column: ColumnProfile; rows: number }) {
+  if (typeof column.min === "number" && typeof column.max === "number") {
+    const stats = [["Lowest", column.min], ["Average", column.mean], ["Highest", column.max]] as const;
+    return (
+      <dl className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1">
+        {stats.map(([label, value]) =>
+          typeof value === "number" ? (
+            <div key={label} className="flex items-baseline gap-1.5">
+              <dt className="text-sm text-faint">{label}</dt>
+              <dd className="figure text-[15px] font-medium">{formatNumber(value)}</dd>
+            </div>
+          ) : null,
+        )}
+      </dl>
+    );
+  }
+  if (column.earliest && column.latest) {
+    return <p className="mt-1.5 text-[15px] text-soft">From {column.earliest.slice(0, 10)} to {column.latest.slice(0, 10)}</p>;
+  }
+  const top = topValues(column);
+  // A column where every value appears once has no commonest values worth drawing.
+  if (!rows || !top.length) return null;
+  return (
+    <ul className="mt-2 max-w-md space-y-1">
+      {top.map(([value, count]) => (
+        <li key={value} className="grid grid-cols-[minmax(0,9rem)_1fr_3rem] items-center gap-2.5 text-sm">
+          <span className="truncate text-soft" title={value}>{value}</span>
+          <span className="h-1.5 overflow-hidden rounded-sm bg-rule" aria-hidden="true">
+            <span className="block h-full bg-brand" style={{ width: `${(count / top[0][1]) * 100}%` }} />
+          </span>
+          <span className="figure text-right text-faint">{Math.round((count / rows) * 100)}%</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function questionFor(column: ColumnProfile): string {
   switch (column.role) {
     case "measure":
@@ -66,7 +110,8 @@ export function ColumnList({ file, onAsk }: { file: StoredFile; onAsk?: (questio
                   </button>
                 ) : null}
               </div>
-              {samples.length ? <p className="truncate text-[15px] text-faint">{samples.map(String).join(", ")}</p> : null}
+              {samples.length && !topValues(column).length ? <p className="truncate text-[15px] text-faint">{samples.map(String).join(", ")}</p> : null}
+              <Insight column={column} rows={rows} />
               {column.null_count > 0 ? (
                 <div className="mt-1.5 flex items-center gap-2.5 text-sm text-live-ink">
                   <span className="h-1 w-16 overflow-hidden rounded-sm bg-live/30" aria-hidden="true">

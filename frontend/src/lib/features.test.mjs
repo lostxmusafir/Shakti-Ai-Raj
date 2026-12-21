@@ -40,3 +40,22 @@ test("toXlsxBytes builds a zip with the workbook parts", () => {
   for (const part of ["xl/workbook.xml", "xl/worksheets/sheet1.xml", "[Content_Types].xml"]) assert.ok(text.includes(part));
   if (process.env.XLSX_OUT) writeFileSync(process.env.XLSX_OUT, bytes);
 });
+
+test("pins are kept per account", async () => {
+  const store = new Map();
+  globalThis.window = globalThis;
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  };
+  const { setPinOwner, savePin, readPins } = await import("./pins.ts");
+  setPinOwner("first");
+  savePin({ id: "a", question: "total sales", fileIds: [] });
+  setPinOwner("second");
+  assert.deepEqual(readPins(), []);
+  setPinOwner("first");
+  assert.equal(readPins().length, 1);
+  delete globalThis.window;
+  delete globalThis.localStorage;
+});

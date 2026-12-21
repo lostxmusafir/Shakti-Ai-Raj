@@ -4,16 +4,64 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, MessageSquareText, Trash2, Upload } from "lucide-react";
-import type { StoredFile } from "@/lib/api";
+import { api, type StoredFile } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatBytes, formatNumber, plural } from "@/lib/format";
 import { PageFrame } from "@/components/app/PageFrame";
 import { ACCEPTED_FILES, messageOf, useWorkspace } from "@/components/app/workspace";
 import { DropZone, UploadList } from "@/components/chat/Composer";
 import { ColumnList } from "@/components/ColumnList";
+import { DataTable } from "@/components/chat/DataTable";
+import { LeafLoader } from "@/components/LeafLoader";
 import { ConfirmDialog } from "@/components/ui";
 
 const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+type Preview = Awaited<ReturnType<typeof api.previewFile>>;
+
+/** The column summary, or the first rows themselves; rows are only fetched when asked for. */
+function FileDetail({ file, onAsk }: { file: StoredFile; onAsk?: (question: string) => void }) {
+  const [view, setView] = useState<"columns" | "rows">("columns");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [failed, setFailed] = useState("");
+
+  async function showRows() {
+    setView("rows");
+    if (preview) return;
+    setFailed("");
+    try {
+      setPreview(await api.previewFile(file.id));
+    } catch (err) {
+      setFailed(messageOf(err, "The rows of this file could not be read."));
+    }
+  }
+
+  return (
+    <>
+      <div className="flex gap-1 border-b border-rule px-3 py-2">
+        <button type="button" aria-pressed={view === "columns"} className={cn("btn px-3", view === "columns" ? "btn-quiet" : "text-soft")} onClick={() => setView("columns")}>
+          Columns
+        </button>
+        <button type="button" aria-pressed={view === "rows"} className={cn("btn px-3", view === "rows" ? "btn-quiet" : "text-soft")} onClick={() => void showRows()}>
+          First rows
+        </button>
+      </div>
+      {view === "columns" ? (
+        <ColumnList file={file} onAsk={onAsk} />
+      ) : preview ? (
+        <div className="p-3">
+          <DataTable columns={preview.columns.map((name) => ({ key: name, label: name }))} rows={preview.rows} total={preview.total_rows} />
+        </div>
+      ) : failed ? (
+        <p className="p-4 text-alert">{failed}</p>
+      ) : (
+        <div className="p-4">
+          <LeafLoader label="Reading the first rows" />
+        </div>
+      )}
+    </>
+  );
+}
 
 function FileRow({ file }: { file: StoredFile }) {
   const router = useRouter();
@@ -60,7 +108,7 @@ function FileRow({ file }: { file: StoredFile }) {
               {(profile?.sheets?.length ?? 0) > 1 ? ` ${formatNumber(profile!.sheets!.length)} sheets: ${profile!.sheets!.join(", ")}.` : ""}
             </p>
           ) : null}
-          <ColumnList file={file} onAsk={broken ? undefined : (question) => router.push(`/chat?file=${file.id}&q=${encodeURIComponent(question)}`)} />
+          <FileDetail file={file} onAsk={broken ? undefined : (question) => router.push(`/chat?file=${file.id}&q=${encodeURIComponent(question)}`)} />
         </div>
       ) : null}
       <ConfirmDialog

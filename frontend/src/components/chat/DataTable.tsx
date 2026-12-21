@@ -101,7 +101,7 @@ export function DataTable({ columns, rows, total }: { columns: { key: string; la
                   return (
                     <td
                       key={key}
-                      className={cn("figure max-w-[26rem] px-4 py-1.5 align-top", numeric.has(key) ? "whitespace-nowrap text-right" : "break-words", cell.empty && "text-faint")}
+                      className={cn("figure max-w-[26rem] px-4 py-1.5 align-top", numeric.has(key) ? "whitespace-nowrap text-right" : cell.text.length <= 24 ? "whitespace-nowrap" : "min-w-[12rem] break-words", cell.empty && "text-faint")}
                     >
                       {numeric.has(key) && !cell.empty && !isLabelColumn(key) ? formatNumber(toNumber(row[key]), numeric.get(key)) : cell.text}
                     </td>

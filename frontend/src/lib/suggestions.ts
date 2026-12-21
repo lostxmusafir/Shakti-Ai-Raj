@@ -14,7 +14,10 @@ export function suggestQuestions(files: StoredFile[], asked: string[] = []): Sug
   const columns = file?.schema_profile?.columns ?? [];
   if (!columns.length) return [];
   const group = pick(columns, ["dimension", "status"], (c) => c.unique_count >= 2 && c.unique_count <= 50);
-  const measure = pick(columns, ["measure", "sparse_measure"]);
+  // Money columns are what people ask about first, so they win over counts such as quantity.
+  const money = /revenue|sales|amount|total|price|profit|cost|salary|value/i;
+  const measure =
+    pick(columns, ["measure", "sparse_measure"], (c) => money.test(c.name)) ?? pick(columns, ["measure", "sparse_measure"]);
   const time = pick(columns, ["timestamp"]);
   const out: Suggestion[] = [];
 

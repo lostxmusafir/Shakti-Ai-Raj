@@ -1,5 +1,6 @@
 "use client";
 
+import { setPinOwner } from "@/lib/pins";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
@@ -86,6 +87,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     try {
       const [me, chatList, fileList] = await Promise.all([api.getMe(), api.listChats(), api.listFiles()]);
+      setPinOwner(me.id);
       setUser(me);
       setChats(chatList);
       setFiles(fileList);
