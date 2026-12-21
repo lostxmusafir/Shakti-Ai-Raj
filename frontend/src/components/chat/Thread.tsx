@@ -20,6 +20,7 @@ import { FinishedSheet, LiveSheet, WorkingLine } from "@/components/chat/Working
 import { ColumnList } from "@/components/ColumnList";
 import { ConfirmDialog, ErrorNote } from "@/components/ui";
 import { LeafLoader } from "@/components/LeafLoader";
+import { useT } from "@/lib/useLang";
 
 const attached = (message?: ChatMessage) => message?.attachments ?? message?.file_ids ?? [];
 
@@ -104,6 +105,7 @@ function toMarkdown(title: string, messages: ChatMessage[]): string {
 }
 
 export function Thread({ chatId }: { chatId: string }) {
+  const tr = useT();
   const router = useRouter();
   const { chats, files, refreshChats, uploadFiles, deleteChat, toast } = useWorkspace();
   const brand = useBrand();
@@ -347,7 +349,7 @@ export function Thread({ chatId }: { chatId: string }) {
               blocked={run?.interrupt && !run.resuming ? "Answer the question above to continue" : undefined}
               onStop={run?.analysisId && !run.stopping ? () => void halt() : undefined}
               onSend={(question, tier) => ask(question, fileIds, tier)}
-              placeholder={`Ask a follow-up${files.length && !fileIds.length ? `, or add one of your ${formatNumber(files.length)} files` : ""}`}
+              placeholder={tr("follow_up")}
             />
           </div>
         </div>

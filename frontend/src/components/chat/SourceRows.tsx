@@ -167,7 +167,7 @@ export function SourceRows({ analysisId }: { analysisId: string }) {
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-4 py-2.5">
         <div className="mr-auto min-w-0">
-          <h3 className="truncate font-medium">{file ? `From ${file}` : "From your data"}</h3>
+          <h3 className="truncate font-medium">{file || tr("from_data")}</h3>
           <p className="break-words text-[15px] text-soft">{summary || "Opening the rows"}</p>
         </div>
         {info && info.groups.length > 1 ? (

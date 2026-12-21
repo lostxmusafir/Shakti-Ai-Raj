@@ -180,7 +180,7 @@ export function AppSidebar({ onSearch, onNavigate }: { onSearch: () => void; onN
         {chats.length === 0 ? <p className="px-2.5 text-faint">{tr("kept_here")}</p> : null}
         {groupChats(chats).map(([label, items]) => (
           <section key={label} className="mb-4">
-            <h2 className="px-2.5 pb-1 text-sm text-faint">{label}</h2>
+            <h2 className="px-2.5 pb-1 text-sm text-faint">{tr(label)}</h2>
             {items.map((chat) => (
               <ChatRow key={chat.id} chat={chat} active={pathname === `/chat/${chat.id}`} onNavigate={onNavigate} />
             ))}
