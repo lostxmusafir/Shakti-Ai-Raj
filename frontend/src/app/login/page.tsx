@@ -154,7 +154,7 @@ export default function LoginPage() {
               <p className="text-[15px] text-faint">Development only: sign in as a demo account</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {devRoles.map((role) => (
-                  <button key={role} type="button" disabled={busy} className="btn h-10" onClick={() => quickSignIn(role)}>
+                  <button key={role} type="button" disabled={busy} className="btn h-10 border border-rule capitalize" onClick={() => quickSignIn(role)}>
                     {role.replace("_", " ")}
                   </button>
                 ))}
