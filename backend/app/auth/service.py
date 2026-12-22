@@ -42,6 +42,24 @@ class AuthService:
             email, settings.SEED_TECH_ADMIN_PASSWORD, "Technical Administrator", role="tech_admin", unit_id="global"
         )
 
+    # Demo accounts for local quick sign-in. Their passwords are random and never shown,
+    # so they can only be entered through the development quick-login route.
+    DEV_ROLES = {
+        "employee": ("Demo Employee", "default_unit"),
+        "unit_admin": ("Demo Unit Admin", "default_unit"),
+        "super_admin": ("Demo Super Admin", "global"),
+        "tech_admin": ("Demo Technical Admin", "global"),
+    }
+
+    async def ensure_dev_user(self, role: str) -> User:
+        name, unit_id = self.DEV_ROLES[role]
+        email = f"demo-{role.replace('_', '-')}@company.internal"
+        existing = await self.user_repo.find_one({"email": email})
+        if existing:
+            return existing
+        import secrets
+        return await self.register(email, secrets.token_urlsafe(24), name, role=role, unit_id=unit_id)
+
     _decoy: str = ""
 
     def _decoy_hash(self) -> str:

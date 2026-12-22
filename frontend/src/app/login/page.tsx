@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -49,6 +49,23 @@ export default function LoginPage() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [devRoles, setDevRoles] = useState<string[]>([]);
+
+  useEffect(() => {
+    api.devQuickLoginRoles().then(setDevRoles);
+  }, []);
+
+  async function quickSignIn(role: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.devQuickLogin(role);
+      router.replace("/chat");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign-in failed. Try again.");
+      setBusy(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -132,6 +149,18 @@ export default function LoginPage() {
               {creating ? "Create account" : "Sign in"}
             </button>
           </form>
+          {devRoles.length && !creating ? (
+            <div className="mt-6 rounded-lg border border-rule p-3">
+              <p className="text-[15px] text-faint">Development only: sign in as a demo account</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {devRoles.map((role) => (
+                  <button key={role} type="button" disabled={busy} className="btn h-10" onClick={() => quickSignIn(role)}>
+                    {role.replace("_", " ")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <p className="mt-6 text-soft">
             {creating ? "Already have an account?" : "New here?"}{" "}
             <button

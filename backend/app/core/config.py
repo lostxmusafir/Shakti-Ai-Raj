@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     SEED_ADMIN_PASSWORD: str = "AdminSecret123!"
     SEED_ADMIN_NAME: str = "Super Administrator"
 
+    # One-click demo sign-in for local development. It only works when ENVIRONMENT is
+    # exactly "development" and the request comes from this machine.
+    ENABLE_DEV_QUICK_LOGIN: bool = True
+
     # First technical administrator, the only role that may change roles and units.
     # Created at startup when both are set and no account has this email.
     SEED_TECH_ADMIN_EMAIL: str = ""

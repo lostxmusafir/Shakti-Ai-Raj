@@ -78,3 +78,34 @@ def test_registration_rejects_a_password_longer_than_bcrypt_reads():
     RegisterRequest(email="a@example.com", password="a" * 72, name="A")
     with pytest.raises(ValidationError):
         RegisterRequest(email="a@example.com", password="पासवर्ड" * 12, name="A")
+
+
+class _FakeRequest:
+    def __init__(self, host):
+        self.client = type("Client", (), {"host": host})()
+
+
+def test_dev_quick_login_only_in_development_from_this_machine(monkeypatch):
+    from app.api.v1.routes import auth as auth_routes
+
+    monkeypatch.setattr(auth_routes.settings, "ENABLE_DEV_QUICK_LOGIN", True)
+    monkeypatch.setattr(auth_routes.settings, "ENVIRONMENT", "development")
+    assert auth_routes._dev_quick_login_allowed(_FakeRequest("127.0.0.1")) is True
+    assert auth_routes._dev_quick_login_allowed(_FakeRequest("10.0.0.5")) is False
+    monkeypatch.setattr(auth_routes.settings, "ENVIRONMENT", "production")
+    assert auth_routes._dev_quick_login_allowed(_FakeRequest("127.0.0.1")) is False
+    monkeypatch.setattr(auth_routes.settings, "ENVIRONMENT", "staging")
+    assert auth_routes._dev_quick_login_allowed(_FakeRequest("127.0.0.1")) is False
+    monkeypatch.setattr(auth_routes.settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(auth_routes.settings, "ENABLE_DEV_QUICK_LOGIN", False)
+    assert auth_routes._dev_quick_login_allowed(_FakeRequest("127.0.0.1")) is False
+
+
+@pytest.mark.asyncio
+async def test_dev_demo_user_is_created_once_with_the_requested_role():
+    auth_svc = AuthService()
+    first = await auth_svc.ensure_dev_user("tech_admin")
+    again = await auth_svc.ensure_dev_user("tech_admin")
+    assert first.id == again.id
+    assert first.role == "tech_admin"
+    assert (await auth_svc.ensure_dev_user("employee")).role == "employee"

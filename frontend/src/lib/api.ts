@@ -346,6 +346,21 @@ export const api = {
     return res;
   },
 
+  async devQuickLoginRoles(): Promise<string[]> {
+    try {
+      const res = await fetchWithAuth("/api/v1/auth/dev-quick-login");
+      return res?.enabled ? res.roles : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async devQuickLogin(role: string): Promise<{ access_token: string; user: User }> {
+    const res = await fetchWithAuth(`/api/v1/auth/dev-quick-login?role=${encodeURIComponent(role)}`, { method: "POST" });
+    if (res.access_token) setStoredToken(res.access_token);
+    return res;
+  },
+
   async register(data: { email: string; password: string; name: string }): Promise<User> {
     return fetchWithAuth("/api/v1/auth/register", {
       method: "POST",

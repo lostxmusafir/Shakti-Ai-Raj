@@ -17,14 +17,7 @@ from app.core.rate_limit import RateLimitRule, rate_limit_service
 router = APIRouter()
 user_repo = BaseRepository("users", User)
 
-@router.post("/login", response_model=TokenResponse)
-async def login(req: LoginRequest, request: Request, response: Response):
-    await rate_limit_service.enforce(
-        "login",
-        "unknown" if not request.client else request.client.host,
-        RateLimitRule(settings.RATE_LIMIT_LOGIN_PER_MINUTE, 60),
-    )
-    user = await auth_service.authenticate(req.email, req.password)
+def _sign_in_response(user: User, response: Response) -> TokenResponse:
     token = auth_service.create_token_for_user(user)
     csrf_token = uuid.uuid4().hex
 
@@ -51,7 +44,6 @@ async def login(req: LoginRequest, request: Request, response: Response):
         max_age=86400,
     )
 
-    await audit_service.log_event("auth.login", user_id=user.id, unit_id=user.unit_id)
     return TokenResponse(
         access_token=token,
         user=UserResponse(
@@ -63,6 +55,47 @@ async def login(req: LoginRequest, request: Request, response: Response):
             status=user.status
         )
     )
+
+@router.post("/login", response_model=TokenResponse)
+async def login(req: LoginRequest, request: Request, response: Response):
+    await rate_limit_service.enforce(
+        "login",
+        "unknown" if not request.client else request.client.host,
+        RateLimitRule(settings.RATE_LIMIT_LOGIN_PER_MINUTE, 60),
+    )
+    user = await auth_service.authenticate(req.email, req.password)
+    result = _sign_in_response(user, response)
+    await audit_service.log_event("auth.login", user_id=user.id, unit_id=user.unit_id)
+    return result
+
+
+def _dev_quick_login_allowed(request: Request) -> bool:
+    return (
+        settings.ENABLE_DEV_QUICK_LOGIN
+        and settings.ENVIRONMENT.lower() == "development"
+        and bool(request.client)
+        and request.client.host in ("127.0.0.1", "::1", "localhost")
+    )
+
+
+@router.get("/dev-quick-login")
+async def dev_quick_login_status(request: Request):
+    allowed = _dev_quick_login_allowed(request)
+    return {"enabled": allowed, "roles": list(auth_service.DEV_ROLES) if allowed else []}
+
+
+@router.post("/dev-quick-login", response_model=TokenResponse)
+async def dev_quick_login(role: str, request: Request, response: Response):
+    """Development only: sign in as a demo account of one role with a single click."""
+    if not _dev_quick_login_allowed(request):
+        raise NotFoundError("Page", "dev-quick-login")
+    if role not in auth_service.DEV_ROLES:
+        raise ForbiddenError("Unknown role.")
+    user = await auth_service.ensure_dev_user(role)
+    result = _sign_in_response(user, response)
+    await audit_service.log_event("auth.dev_quick_login", user_id=user.id, unit_id=user.unit_id, details={"role": role})
+    return result
+
 
 @router.post("/logout")
 async def logout(response: Response, user: User = Depends(get_current_active_user)):
